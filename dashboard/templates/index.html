@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>VitalSync — ICU Digital Twin & Root-Cause Monitor</title>
+<title>VitalSync — Hardware ECG Bench &amp; Digital Twin</title>
 <style>
   :root {
     --bg: #070b14;
@@ -36,7 +36,7 @@
     min-height: 100vh;
   }
 
-  /* Header */
+  /* Header & Tabs */
   .topbar {
     display: flex;
     flex-wrap: wrap;
@@ -47,11 +47,7 @@
     background: #0a101d;
     border-bottom: 1px solid var(--border);
   }
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
+  .brand { display: flex; align-items: center; gap: 12px; }
   .pulse-dot {
     width: 11px;
     height: 11px;
@@ -64,22 +60,48 @@
     0%, 100% { transform: scale(1); opacity: 1; }
     50% { transform: scale(1.3); opacity: 0.65; }
   }
-  .brand h1 {
-    font-size: 16px;
-    font-weight: 700;
-    letter-spacing: 0.2px;
-  }
-  .brand small {
-    display: block;
-    color: var(--muted);
-    font-size: 11px;
-  }
-  .top-badges {
+  .brand h1 { font-size: 16px; font-weight: 700; letter-spacing: 0.2px; }
+  .brand small { display: block; color: var(--muted); font-size: 11px; }
+
+  .tab-bar {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
+    gap: 8px;
+    background: var(--panel);
+    padding: 4px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
   }
+  .tab-btn {
+    cursor: pointer;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    padding: 7px 14px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 700;
+    transition: 0.15s;
+  }
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active {
+    background: var(--panel-2);
+    color: #ffffff;
+    border-color: var(--blue);
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.14);
+  }
+  .sim-tag {
+    display: inline-block;
+    margin-left: 5px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-family: var(--mono);
+    background: var(--amber-bg);
+    color: #fbbf24;
+    border: 1px solid rgba(245, 158, 11, 0.45);
+  }
+
+  .top-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .pill {
     padding: 5px 10px;
     border-radius: 999px;
@@ -90,11 +112,9 @@
     color: var(--text);
     font-family: var(--mono);
   }
-  .pill-suppressed {
-    border-color: rgba(245, 158, 11, 0.45);
-    background: var(--amber-bg);
-    color: #fbbf24;
-  }
+  .pill-live { border-color: rgba(16, 185, 129, 0.6); background: var(--green-bg); color: #34d399; }
+  .pill-demo { border-color: rgba(56, 189, 248, 0.45); background: var(--blue-bg); color: #7dd3fc; }
+  .pill-suppressed { border-color: rgba(245, 158, 11, 0.45); background: var(--amber-bg); color: #fbbf24; }
   .btn-audio {
     cursor: pointer;
     padding: 5px 12px;
@@ -104,58 +124,146 @@
     border: 1px solid var(--border);
     background: var(--panel-2);
     color: var(--text);
-    transition: 0.15s;
   }
-  .btn-audio.on {
-    border-color: var(--blue);
-    background: var(--blue-bg);
-    color: #7dd3fc;
-  }
+  .btn-audio.on { border-color: var(--blue); background: var(--blue-bg); color: #7dd3fc; }
 
-  /* Main Container */
   .container {
-    max-width: 1480px;
+    max-width: 1460px;
     margin: 0 auto;
-    padding: 14px 18px 24px;
+    padding: 14px 18px 26px;
     display: flex;
     flex-direction: column;
     gap: 14px;
   }
+  .tab-panel { display: none; flex-direction: column; gap: 14px; }
+  .tab-panel.active { display: flex; }
 
-  /* Spatial Ward Map */
-  .ward-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
-  }
-  .bed-card {
+  /* Cards & Common */
+  .card {
     background: var(--panel);
     border: 1px solid var(--border);
     border-radius: 10px;
-    padding: 10px 12px;
+    padding: 12px 14px;
+  }
+  .card-head {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    transition: border-color 0.2s, box-shadow 0.2s;
+    gap: 10px;
+    margin-bottom: 10px;
   }
-  .bed-card.active {
-    background: var(--panel-2);
-  }
-  .bed-title { font-weight: 700; font-size: 13px; }
-  .bed-sub { font-size: 11px; color: var(--muted); }
-  .bed-metrics {
-    text-align: right;
-    font-family: var(--mono);
-    font-size: 11px;
-  }
-  .bed-state-tag {
-    display: inline-block;
-    margin-top: 3px;
-    padding: 2px 7px;
-    border-radius: 4px;
-    font-size: 10px;
+  .card-title {
+    font-size: 12px;
     font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #cbd5e1;
   }
+  .card-tag { font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
+
+  .notice-bar {
+    border-radius: 9px;
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+  .notice-live { border-color: rgba(16, 185, 129, 0.65); background: var(--green-bg); }
+  .notice-leadoff { border-color: rgba(244, 63, 94, 0.75); background: var(--red-bg); }
+  .notice-sim { border-color: rgba(245, 158, 11, 0.55); background: rgba(245, 158, 11, 0.08); }
+
+  /* Hardware Bar Controls */
+  .hw-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  select.ctrl-select {
+    background: #070b14;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .ctrl-btn {
+    cursor: pointer;
+    padding: 6px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    transition: 0.15s;
+  }
+  .ctrl-btn:hover { border-color: #64748b; }
+  .ctrl-btn.primary { border-color: var(--green); background: var(--green-bg); color: #34d399; }
+  .ctrl-btn.danger { border-color: var(--red); background: var(--red-bg); color: #fb7185; }
+  .ctrl-btn.warn { border-color: var(--amber); background: var(--amber-bg); color: #fbbf24; }
+
+  /* Grids */
+  .hw-grid {
+    display: grid;
+    grid-template-columns: 1.75fr 1fr;
+    gap: 14px;
+  }
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1.65fr 1fr;
+    gap: 14px;
+  }
+  .bottom-grid {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 14px;
+  }
+  .scope-stack { display: flex; flex-direction: column; gap: 12px; }
+  canvas.scope {
+    width: 100%;
+    height: 195px;
+    background: #040811;
+    border: 1px solid #162238;
+    border-radius: 8px;
+    display: block;
+  }
+  canvas.scope-sm { height: 155px; }
+
+  .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat-box {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 10px;
+  }
+  .stat-label { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+  .stat-val {
+    font-family: var(--mono);
+    font-size: 17px;
+    font-weight: 700;
+    margin-top: 2px;
+    white-space: nowrap;
+  }
+  .stat-unit { font-size: 11px; font-weight: 400; color: var(--muted); }
+
+  .pin-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  .pin-table th, .pin-table td {
+    text-align: left;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .pin-table th { color: var(--muted); font-size: 10px; text-transform: uppercase; }
+  .pin-code { font-family: var(--mono); color: #7dd3fc; font-weight: 700; }
 
   /* Arbitrator Banner */
   .arbitrator-banner {
@@ -168,7 +276,6 @@
     justify-content: space-between;
     align-items: center;
     gap: 12px;
-    transition: all 0.25s ease;
   }
   .arb-left { display: flex; align-items: center; gap: 14px; }
   .arb-badge {
@@ -177,16 +284,9 @@
     font-family: var(--mono);
     font-weight: 800;
     font-size: 12px;
-    letter-spacing: 0.4px;
   }
   .arb-explain { font-size: 13px; font-weight: 600; }
   .arb-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
-  .arb-right {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
   .siren-chip {
     padding: 6px 12px;
     border-radius: 6px;
@@ -196,238 +296,57 @@
     border: 1px solid var(--border);
   }
 
-  /* State Themes */
-  .theme-GREEN_NOMINAL {
-    border-color: rgba(16, 185, 129, 0.5) !important;
-    background: linear-gradient(90deg, rgba(16, 185, 129, 0.12), var(--panel)) !important;
-  }
+  .theme-GREEN_NOMINAL { border-color: rgba(16, 185, 129, 0.5) !important; background: linear-gradient(90deg, rgba(16, 185, 129, 0.12), var(--panel)) !important; }
   .badge-GREEN_NOMINAL { background: var(--green-bg); color: var(--green); border: 1px solid rgba(16,185,129,0.5); }
-
-  .theme-BLUE_CLINICAL_CRISIS {
-    border-color: rgba(56, 189, 248, 0.75) !important;
-    background: linear-gradient(90deg, rgba(56, 189, 248, 0.18), var(--panel)) !important;
-    box-shadow: 0 0 22px rgba(56, 189, 248, 0.15);
-  }
+  .theme-BLUE_CLINICAL_CRISIS { border-color: rgba(56, 189, 248, 0.75) !important; background: linear-gradient(90deg, rgba(56, 189, 248, 0.18), var(--panel)) !important; }
   .badge-BLUE_CLINICAL_CRISIS { background: var(--blue-bg); color: #38bdf8; border: 1px solid rgba(56,189,248,0.6); }
-
-  .theme-AMBER_EQUIPMENT_FAULT {
-    border-color: rgba(245, 158, 11, 0.75) !important;
-    background: linear-gradient(90deg, rgba(245, 158, 11, 0.16), var(--panel)) !important;
-    box-shadow: 0 0 22px rgba(245, 158, 11, 0.14);
-  }
+  .theme-AMBER_EQUIPMENT_FAULT { border-color: rgba(245, 158, 11, 0.75) !important; background: linear-gradient(90deg, rgba(245, 158, 11, 0.16), var(--panel)) !important; }
   .badge-AMBER_EQUIPMENT_FAULT { background: var(--amber-bg); color: #fbbf24; border: 1px solid rgba(245,158,11,0.6); }
-
-  .theme-RED_PATIENT_VENTILATOR_ASYNCHRONY {
-    border-color: rgba(244, 63, 94, 0.85) !important;
-    background: linear-gradient(90deg, rgba(244, 63, 94, 0.2), var(--panel)) !important;
-    box-shadow: 0 0 26px rgba(244, 63, 94, 0.22);
-  }
+  .theme-RED_PATIENT_VENTILATOR_ASYNCHRONY { border-color: rgba(244, 63, 94, 0.85) !important; background: linear-gradient(90deg, rgba(244, 63, 94, 0.2), var(--panel)) !important; }
   .badge-RED_PATIENT_VENTILATOR_ASYNCHRONY { background: var(--red-bg); color: #fb7185; border: 1px solid rgba(244,63,94,0.7); }
 
-  /* Middle Grid: Waveforms + Controls */
-  .main-grid {
-    display: grid;
-    grid-template-columns: 1.65fr 1fr;
-    gap: 14px;
-  }
-
-  .card {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 12px 14px;
-  }
-  .card-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 10px;
-  }
-  .card-title {
-    font-size: 13px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.6px;
-    color: #cbd5e1;
-  }
-  .card-tag {
-    font-family: var(--mono);
-    font-size: 11px;
-    color: var(--muted);
-  }
-
-  .scope-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  canvas.scope {
-    width: 100%;
-    height: 175px;
-    background: #040811;
-    border: 1px solid #162238;
-    border-radius: 8px;
-    display: block;
-  }
-  .legend {
-    display: flex;
-    gap: 14px;
-    font-size: 11px;
-    color: var(--muted);
-  }
-  .legend span::before {
-    content: "";
-    display: inline-block;
-    width: 10px;
-    height: 3px;
-    margin-right: 5px;
-    vertical-align: middle;
-  }
-  .lg-ecg::before { background: var(--ecg); }
+  /* Simulator Controls */
+  .legend { display: flex; gap: 14px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 3px; margin-right: 5px; vertical-align: middle; }
   .lg-act::before { background: var(--blue); }
   .lg-pred::before { background: var(--amber); }
 
-  /* Dual Track Numeric Cards */
-  .tracks-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-  }
-  .stat-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-  }
-  .stat-box {
-    background: var(--panel-2);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 8px 10px;
-  }
-  .stat-label { font-size: 10px; color: var(--muted); text-transform: uppercase; }
-  .stat-val {
-    font-family: var(--mono);
-    font-size: 16px;
-    font-weight: 700;
-    margin-top: 2px;
-    white-space: nowrap;
-  }
-  .stat-unit { font-size: 11px; font-weight: 400; color: var(--muted); }
-
-  /* Progress Bars */
+  .tracks-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .bar-wrap { margin-top: 10px; }
-  .bar-label {
-    display: flex;
-    justify-content: space-between;
-    font-size: 11px;
-    margin-bottom: 4px;
-  }
-  .bar-track {
-    height: 8px;
-    border-radius: 999px;
-    background: #0a101d;
-    border: 1px solid var(--border);
-    overflow: hidden;
-  }
-  .bar-fill {
-    height: 100%;
-    transition: width 0.25s ease, background 0.25s ease;
-  }
+  .bar-label { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 4px; }
+  .bar-track { height: 8px; border-radius: 999px; background: #0a101d; border: 1px solid var(--border); overflow: hidden; }
+  .bar-fill { height: 100%; transition: width 0.25s ease, background 0.25s ease; }
 
-  /* Controls & Scenarios */
-  .scenario-btns {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    margin-bottom: 12px;
-  }
+  .scenario-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
   .sc-btn {
-    cursor: pointer;
-    text-align: left;
-    padding: 9px 10px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-    background: var(--panel-2);
-    color: var(--text);
-    transition: 0.15s;
+    cursor: pointer; text-align: left; padding: 9px 10px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
   }
   .sc-btn strong { display: block; font-size: 12px; }
   .sc-btn span { font-size: 10px; color: var(--muted); }
-  .sc-btn:hover { border-color: #475569; }
   .sc-btn.active-nominal { border-color: var(--green); background: var(--green-bg); }
   .sc-btn.active-equipment_fault { border-color: var(--amber); background: var(--amber-bg); }
   .sc-btn.active-clinical_crisis { border-color: var(--blue); background: var(--blue-bg); }
   .sc-btn.active-asynchrony { border-color: var(--red); background: var(--red-bg); }
 
-  .slider-row {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding-top: 8px;
-    border-top: 1px solid var(--border);
-  }
-  .slider-item label {
-    display: flex;
-    justify-content: space-between;
-    font-size: 11px;
-    color: var(--muted);
-    margin-bottom: 2px;
-  }
-  .slider-item input[type="range"] {
-    width: 100%;
-    accent-color: var(--blue);
-  }
+  .slider-row { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+  .slider-item label { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+  .slider-item input[type="range"] { width: 100%; accent-color: var(--blue); }
 
-  /* Bottom Row: 18 Features + Dispatch Log */
-  .bottom-grid {
-    display: grid;
-    grid-template-columns: 1.35fr 1fr;
-    gap: 14px;
-  }
-  .feature-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-  }
+  .feature-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   .feat-cell {
-    background: #0a101d;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 5px 8px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 11px;
+    background: #0a101d; border: 1px solid var(--border); border-radius: 6px;
+    padding: 5px 8px; display: flex; justify-content: space-between; align-items: center; font-size: 11px;
   }
   .feat-name { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 155px; }
   .feat-val { font-family: var(--mono); font-weight: 700; color: #f8fafc; }
 
-  .log-list {
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-    max-height: 235px;
-    overflow-y: auto;
-  }
-  .log-item {
-    background: #0a101d;
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    padding: 7px 10px;
-    font-size: 11px;
-  }
-  .log-top {
-    display: flex;
-    justify-content: space-between;
-    font-family: var(--mono);
-    font-weight: 700;
-    margin-bottom: 2px;
-  }
+  .log-list { display: flex; flex-direction: column; gap: 7px; max-height: 235px; overflow-y: auto; }
+  .log-item { background: #0a101d; border: 1px solid var(--border); border-radius: 7px; padding: 7px 10px; font-size: 11px; }
+  .log-top { display: flex; justify-content: space-between; font-family: var(--mono); font-weight: 700; margin-bottom: 2px; }
 
   @media (max-width: 1080px) {
-    .main-grid, .bottom-grid, .ward-grid, .tracks-row {
-      grid-template-columns: 1fr;
-    }
+    .hw-grid, .main-grid, .bottom-grid, .tracks-row { grid-template-columns: 1fr; }
     .feature-grid { grid-template-columns: repeat(2, 1fr); }
   }
 </style>
@@ -435,199 +354,302 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <div class="pulse-dot" id="topPulseDot"></div>
+      <div class="pulse-dot"></div>
       <div>
-        <h1>VitalSync ICU Digital Twin</h1>
-        <small>Dual-Stream Edge Telemetry &amp; Root-Cause Disambiguation Dashboard</small>
+        <h1>VitalSync ICU Monitor</h1>
+        <small>ESP32-S2 + AD8232 Hardware Bench &amp; Dual-AI Architecture Preview</small>
       </div>
     </div>
+
+    <div class="tab-bar">
+      <button class="tab-btn active" id="tabBtn-hw" onclick="switchTab('hw')">
+        1. Live ECG Hardware (ESP32-S2 + AD8232)
+      </button>
+      <button class="tab-btn" id="tabBtn-sim" onclick="switchTab('sim')">
+        2. Dual-AI Disambiguation <span class="sim-tag">SIMULATED</span>
+      </button>
+    </div>
+
     <div class="top-badges">
-      <span class="pill" id="sourcePill">SOURCE: SIMULATION_BENCH</span>
-      <span class="pill">EDGE CORE: ON-PREMISE (PI 5 / DOCKER)</span>
-      <span class="pill pill-suppressed">FALSE ALARMS SUPPRESSED: <span id="suppressedCount">0</span></span>
-      <button class="btn-audio" id="audioToggleBtn" onclick="toggleAudio()">Audio Siren: MUTED</button>
+      <span class="pill pill-demo" id="hwSourcePill">ECG: DEMO PREVIEW</span>
+      <button class="btn-audio" id="audioToggleBtn" onclick="toggleAudio()">Siren Audio: MUTED</button>
     </div>
   </header>
 
   <main class="container">
-    <!-- Spatial ICU Ward Twin -->
-    <section class="ward-grid" id="wardGrid"></section>
-
-    <!-- Root-Cause Disambiguation Arbitrator Banner -->
-    <section class="arbitrator-banner theme-GREEN_NOMINAL" id="arbBanner">
-      <div class="arb-left">
-        <div class="arb-badge badge-GREEN_NOMINAL" id="arbStateBadge">GREEN_NOMINAL</div>
+    <!-- =================================================================== -->
+    <!-- TAB 1: REAL HARDWARE COMPONENT (ESP32-S2 + AD8232 ECG ONLY)         -->
+    <!-- =================================================================== -->
+    <section class="tab-panel active" id="panel-hw">
+      <div class="notice-bar" id="hwNoticeBar">
         <div>
-          <div class="arb-explain" id="arbExplain">Initializing dual-stream telemetry...</div>
-          <div class="arb-sub" id="arbRoute">Routed Responder: None &bull; Urgency: INFO</div>
+          <strong id="hwNoticeTitle">Hardware Status: Demo ECG Preview Active</strong>
+          <div style="font-size:11px; color:var(--muted);" id="hwNoticeSub">
+            Connect your ESP32-S2 (flashed with <code>firmware/ecg_bench_test.ino</code>) via USB and click Connect to stream real AD8232 samples.
+          </div>
+        </div>
+        <div class="hw-toolbar">
+          <select class="ctrl-select" id="serialPortSelect"><option value="">Scanning COM...</option></select>
+          <button class="ctrl-btn" onclick="scanPorts()">Scan Ports</button>
+          <button class="ctrl-btn primary" id="btnSerialConnect" onclick="toggleSerialConnect()">Connect ESP32-S2</button>
+          <button class="ctrl-btn warn" id="btnDemoLeadOff" onclick="toggleDemoLeadOff()">Test Lead-Off</button>
         </div>
       </div>
-      <div class="arb-right">
-        <div class="siren-chip" id="sirenChip">BEDSIDE SIREN: SILENT</div>
+
+      <div class="hw-grid">
+        <!-- Oscilloscopes: Filtered vs Raw -->
+        <div class="card scope-stack">
+          <div>
+            <div class="card-head">
+              <span class="card-title">Filtered ECG Lead II (50 Hz Digital Notch Output &middot; 200 Hz)</span>
+              <span class="card-tag" id="hwFiltTag">ADC: -- &bull; LEADS: OK</span>
+            </div>
+            <canvas id="hwFiltCanvas" class="scope"></canvas>
+          </div>
+
+          <div>
+            <div class="card-head">
+              <span class="card-title">Raw AD8232 Signal (Before 50 Hz Notch Filter)</span>
+              <span class="card-tag" id="hwRawTag">RAW ADC: -- &bull; 12-BIT [0..4095]</span>
+            </div>
+            <canvas id="hwRawCanvas" class="scope scope-sm"></canvas>
+          </div>
+        </div>
+
+        <!-- Hardware Metrics & Wiring Reference -->
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">AD8232 Live Telemetry</span>
+              <span class="card-tag" id="hwClockTag">--:--:--</span>
+            </div>
+            <div class="stat-grid">
+              <div class="stat-box">
+                <div class="stat-label">ECG Heart Rate</div>
+                <div class="stat-val" id="hwBpm">-- <span class="stat-unit">bpm</span></div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Electrode Status</div>
+                <div class="stat-val" id="hwLeadState" style="color:var(--green);">CONNECTED</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Filtered ADC</div>
+                <div class="stat-val" id="hwFiltVal">-- <span class="stat-unit">/ 4095</span></div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Notch Spread (Raw &rarr; Filt)</div>
+                <div class="stat-val" id="hwNoiseSpread" style="font-size:14px;">-- &rarr; --</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">Verified ESP32-S2 + AD8232 Wiring</span>
+              <span class="card-tag">Arduino IDE 2.3.10</span>
+            </div>
+            <table class="pin-table">
+              <thead>
+                <tr><th>AD8232 Pin</th><th>ESP32-S2 GPIO</th><th>Function</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>OUTPUT</td><td class="pin-code">GPIO 4 (ADC1)</td><td>12-bit ECG waveform @ 200 Hz</td></tr>
+                <tr><td>LO+ / LO-</td><td class="pin-code">GPIO 8 / GPIO 9</td><td>Lead-off detection &amp; filter reset</td></tr>
+                <tr><td>3.3V / GND</td><td class="pin-code">3V3 / GND</td><td>Low-noise 3.3V analog supply</td></tr>
+                <tr><td>Serial Port</td><td class="pin-code" id="hwPortCell">115200 baud</td><td>USB CDC stream (<code>ecg_bench_test.ino</code>)</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="card" style="background:var(--panel-2);">
+            <div class="card-head" style="margin-bottom:6px;">
+              <span class="card-title">Presentation Scope Note</span>
+            </div>
+            <div style="font-size:11.5px; color:var(--muted); line-height:1.5;">
+              Only the <strong style="color:var(--text);">ESP32-S2 + AD8232 ECG</strong> hardware node is physically built and demonstrated here.
+              Use battery power + Ag/Cl gel pads on wrists/lower abdomen for clean QRS waves, and detach one lead to demonstrate live <strong style="color:#fb7185;">LO+/LO-</strong> safety gating.
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- Waveforms + Scenario Fault Injection Controls -->
-    <section class="main-grid">
-      <div class="card scope-stack">
+    <!-- =================================================================== -->
+    <!-- TAB 2: DUAL-AI ROOT-CAUSE SIMULATOR (CLEARLY MARKED SIMULATED)      -->
+    <!-- =================================================================== -->
+    <section class="tab-panel" id="panel-sim">
+      <div class="notice-bar notice-sim">
         <div>
-          <div class="card-head">
-            <span class="card-title">Patient ECG Lead II Waveform (AD8232 &middot; 200 Hz &middot; 50 Hz Notch)</span>
-            <span class="card-tag" id="ecgStatusTag">ADC: 2048 &bull; LEADS: OK</span>
+          <strong>Software Simulation Mode (Pre-Hardware Integration Preview)</strong>
+          <div style="font-size:11px; color:var(--muted);">
+            Demonstrates the Python <code>ICUTelemetryPipeline</code> (18 features) and <code>RootCauseDisambiguationEngine</code> (4 states) using simulated ventilator pressure, SpO2, and BP streams.
           </div>
-          <canvas id="ecgCanvas" class="scope"></canvas>
         </div>
-
-        <div>
-          <div class="card-head">
-            <span class="card-title">Airway Pressure Twin (Actual vs AI Baseline)</span>
-            <div class="legend" style="white-space:nowrap;">
-              <span class="lg-act">Actual BMP280 (cmH2O)</span>
-              <span class="lg-pred">AI Expected (cmH2O)</span>
-            </div>
-          </div>
-          <canvas id="pressCanvas" class="scope"></canvas>
-        </div>
+        <span class="pill pill-suppressed">FALSE ALARMS SUPPRESSED: <span id="suppressedCount">0</span></span>
       </div>
 
-      <div style="display:flex; flex-direction:column; gap:14px;">
-        <!-- Fault Injection / Scenario Panel -->
+      <section class="arbitrator-banner theme-GREEN_NOMINAL" id="arbBanner">
+        <div class="arb-left">
+          <div class="arb-badge badge-GREEN_NOMINAL" id="arbStateBadge">GREEN_NOMINAL</div>
+          <div>
+            <div class="arb-explain" id="arbExplain">Initializing simulation...</div>
+            <div class="arb-sub" id="arbRoute">Routed Responder: None &bull; Urgency: INFO</div>
+          </div>
+        </div>
+        <div class="siren-chip" id="sirenChip">BEDSIDE SIREN: SILENT</div>
+      </section>
+
+      <section class="main-grid">
         <div class="card">
           <div class="card-head">
-            <span class="card-title">Fault Injection &amp; Demo Controls</span>
-            <span class="card-tag" id="clockTag">--:--:--</span>
-          </div>
-          <div class="scenario-btns">
-            <button class="sc-btn" id="btn-nominal" onclick="selectScenario('nominal')">
-              <strong>1. Nominal Operation</strong>
-              <span>GREEN &bull; Stable patient &amp; ventilator</span>
-            </button>
-            <button class="sc-btn" id="btn-equipment_fault" onclick="selectScenario('equipment_fault')">
-              <strong>2. Tube Leak / Valve Fault</strong>
-              <span>AMBER &bull; Silent Bio-Eng ticket</span>
-            </button>
-            <button class="sc-btn" id="btn-clinical_crisis" onclick="selectScenario('clinical_crisis')">
-              <strong>3. Clinical Crisis (Shock)</strong>
-              <span>BLUE &bull; Urgent ICU Doctor alert</span>
-            </button>
-            <button class="sc-btn" id="btn-asynchrony" onclick="selectScenario('asynchrony')">
-              <strong>4. Ventilator Asynchrony</strong>
-              <span>RED &bull; Dual Pulmonologist alert</span>
-            </button>
-          </div>
-          <div class="slider-row">
-            <div class="slider-item">
-              <label><span>Manual Pressure Offset (&Delta;P Fault Test)</span><span id="lblOffset">0.0 cmH2O</span></label>
-              <input type="range" id="rngOffset" min="-10" max="10" step="0.5" value="0" oninput="pushOverride()" />
-            </div>
-            <div class="slider-item">
-              <label><span>Manual Heart Rate Override</span><span id="lblHr">74 bpm</span></label>
-              <input type="range" id="rngHr" min="50" max="150" step="1" value="74" oninput="pushOverride()" />
-            </div>
-            <div class="slider-item">
-              <label><span>Manual SpO2 Override</span><span id="lblSpo2">98 %</span></label>
-              <input type="range" id="rngSpo2" min="80" max="100" step="0.5" value="98.4" oninput="pushOverride()" />
+            <span class="card-title">Simulated Airway Pressure Twin (System Input vs Expected Baseline)</span>
+            <div class="legend">
+              <span class="lg-act">Simulated Pressure (cmH2O)</span>
+              <span class="lg-pred">Expected Baseline (cmH2O)</span>
             </div>
           </div>
+          <canvas id="simPressCanvas" class="scope" style="height:260px;"></canvas>
         </div>
 
-        <!-- Dual Track Numeric Readouts -->
-        <div class="tracks-row">
+        <div style="display:flex; flex-direction:column; gap:14px;">
           <div class="card">
             <div class="card-head">
-              <span class="card-title">Machine Track</span>
-              <span class="card-tag">BMP280 / INA219</span>
+              <span class="card-title">Fault Injection &amp; Scenario Controls</span>
+              <span class="card-tag" id="simClockTag">--:--:--</span>
             </div>
-            <div class="stat-grid">
-              <div class="stat-box">
-                <div class="stat-label">Actual Pressure</div>
-                <div class="stat-val" id="valActP">-- <span class="stat-unit">cmH2O</span></div>
-              </div>
-              <div class="stat-box">
-                <div class="stat-label">AI Predicted</div>
-                <div class="stat-val" id="valPredP">-- <span class="stat-unit">cmH2O</span></div>
-              </div>
-              <div class="stat-box">
-                <div class="stat-label">Residual &Delta;P</div>
-                <div class="stat-val" id="valDeltaP">-- <span class="stat-unit">cmH2O</span></div>
-              </div>
-              <div class="stat-box">
-                <div class="stat-label">Motor Load</div>
-                <div class="stat-val" id="valMotor">-- <span class="stat-unit">mA</span></div>
-              </div>
+            <div class="scenario-btns">
+              <button class="sc-btn" id="btn-nominal" onclick="selectScenario('nominal')">
+                <strong>1. Nominal Operation</strong>
+                <span>GREEN &bull; Stable patient &amp; machine</span>
+              </button>
+              <button class="sc-btn" id="btn-equipment_fault" onclick="selectScenario('equipment_fault')">
+                <strong>2. Tube Leak / Valve Fault</strong>
+                <span>AMBER &bull; Silent Bio-Eng ticket</span>
+              </button>
+              <button class="sc-btn" id="btn-clinical_crisis" onclick="selectScenario('clinical_crisis')">
+                <strong>3. Clinical Crisis (Shock)</strong>
+                <span>BLUE &bull; Urgent ICU Doctor alert</span>
+              </button>
+              <button class="sc-btn" id="btn-asynchrony" onclick="selectScenario('asynchrony')">
+                <strong>4. Ventilator Asynchrony</strong>
+                <span>RED &bull; Dual Pulmonologist alert</span>
+              </button>
             </div>
-            <div class="bar-wrap">
-              <div class="bar-label">
-                <span>&Delta;P Threshold (&ge; 2.0 cmH2O)</span>
-                <span id="lblMachPct">0%</span>
+            <div class="slider-row">
+              <div class="slider-item">
+                <label><span>Simulated Pressure Offset (&Delta;P)</span><span id="lblOffset">0.0 cmH2O</span></label>
+                <input type="range" id="rngOffset" min="-10" max="10" step="0.5" value="0" oninput="pushOverride()" />
               </div>
-              <div class="bar-track"><div class="bar-fill" id="barMach" style="width:0%; background:var(--amber);"></div></div>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-head">
-              <span class="card-title">Patient Track</span>
-              <span class="card-tag">18-Feature Engine</span>
-            </div>
-            <div class="stat-grid">
-              <div class="stat-box">
-                <div class="stat-label">Heart Rate</div>
-                <div class="stat-val" id="valHr">-- <span class="stat-unit">bpm</span></div>
+              <div class="slider-item">
+                <label><span>Simulated Heart Rate</span><span id="lblHr">74 bpm</span></label>
+                <input type="range" id="rngHr" min="50" max="150" step="1" value="74" oninput="pushOverride()" />
               </div>
-              <div class="stat-box">
-                <div class="stat-label">Blood Oxygen</div>
-                <div class="stat-val" id="valSpo2">-- <span class="stat-unit">%</span></div>
+              <div class="slider-item">
+                <label><span>Simulated SpO2</span><span id="lblSpo2">98.4 %</span></label>
+                <input type="range" id="rngSpo2" min="80" max="100" step="0.5" value="98.4" oninput="pushOverride()" />
               </div>
-              <div class="stat-box">
-                <div class="stat-label">Shock Index</div>
-                <div class="stat-val" id="valSi">--</div>
-              </div>
-              <div class="stat-box">
-                <div class="stat-label">BP (SBP/DBP)</div>
-                <div class="stat-val" id="valBp" style="font-size:15px;">--/--</div>
-              </div>
-            </div>
-            <div class="bar-wrap">
-              <div class="bar-label">
-                <span>Demo Risk Score (&ge; 60% Crisis)</span>
-                <span id="lblPatPct">0%</span>
-              </div>
-              <div class="bar-track"><div class="bar-fill" id="barPat" style="width:0%; background:var(--blue);"></div></div>
             </div>
           </div>
-        </div>
-      </div>
-    </section>
 
-    <!-- Bottom Grid: Live 18 Extracted Features + Alert Dispatch Feed -->
-    <section class="bottom-grid">
-      <div class="card">
-        <div class="card-head">
-          <span class="card-title">Live 18-Feature Vector (ICUTelemetryPipeline)</span>
-          <span class="card-tag">15-Cycle Sliding Window</span>
-        </div>
-        <div class="feature-grid" id="featureGrid"></div>
-      </div>
+          <div class="tracks-row">
+            <div class="card">
+              <div class="card-head">
+                <span class="card-title">Machine Track [Sim]</span>
+              </div>
+              <div class="stat-grid">
+                <div class="stat-box">
+                  <div class="stat-label">Simulated P</div>
+                  <div class="stat-val" id="valActP">-- <span class="stat-unit">cmH2O</span></div>
+                </div>
+                <div class="stat-box">
+                  <div class="stat-label">Baseline P</div>
+                  <div class="stat-val" id="valPredP">-- <span class="stat-unit">cmH2O</span></div>
+                </div>
+                <div class="stat-box">
+                  <div class="stat-label">Residual &Delta;P</div>
+                  <div class="stat-val" id="valDeltaP">-- <span class="stat-unit">cmH2O</span></div>
+                </div>
+                <div class="stat-box">
+                  <div class="stat-label">Sim Motor</div>
+                  <div class="stat-val" id="valMotor">-- <span class="stat-unit">mA</span></div>
+                </div>
+              </div>
+              <div class="bar-wrap">
+                <div class="bar-label"><span>&Delta;P Threshold (&ge; 2.0 cmH2O)</span><span id="lblMachPct">NOMINAL</span></div>
+                <div class="bar-track"><div class="bar-fill" id="barMach" style="width:0%;"></div></div>
+              </div>
+            </div>
 
-      <div class="card">
-        <div class="card-head">
-          <span class="card-title">Role-Based Alert Dispatch Feed</span>
-          <span class="card-tag">RootCauseDisambiguationEngine</span>
+            <div class="card">
+              <div class="card-head">
+                <span class="card-title">Patient Track [Sim]</span>
+              </div>
+              <div class="stat-grid">
+                <div class="stat-box">
+                  <div class="stat-label">Heart Rate</div>
+                  <div class="stat-val" id="valHr">-- <span class="stat-unit">bpm</span></div>
+                </div>
+                <div class="stat-box">
+                  <div class="stat-label">Blood Oxygen</div>
+                  <div class="stat-val" id="valSpo2">-- <span class="stat-unit">%</span></div>
+                </div>
+                <div class="stat-box">
+                  <div class="stat-label">Shock Index</div>
+                  <div class="stat-val" id="valSi">--</div>
+                </div>
+                <div class="stat-box">
+                  <div class="stat-label">BP (SBP/DBP)</div>
+                  <div class="stat-val" id="valBp" style="font-size:15px;">--/--</div>
+                </div>
+              </div>
+              <div class="bar-wrap">
+                <div class="bar-label"><span>Demo Risk (&ge; 60%)</span><span id="lblPatPct">0%</span></div>
+                <div class="bar-track"><div class="bar-fill" id="barPat" style="width:0%;"></div></div>
+              </div>
+            </div>
+          </div>
         </div>
-        <div class="log-list" id="dispatchLog"></div>
-      </div>
+      </section>
+
+      <section class="bottom-grid">
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">Live 18-Feature Vector (ICUTelemetryPipeline)</span>
+            <span class="card-tag">15-Cycle Rolling Window</span>
+          </div>
+          <div class="feature-grid" id="featureGrid"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">Role-Based Alert Dispatch Feed</span>
+            <span class="card-tag">RootCauseDisambiguationEngine</span>
+          </div>
+          <div class="log-list" id="dispatchLog"></div>
+        </div>
+      </section>
     </section>
   </main>
 
 <script>
-  const ecgBuffer = new Array(240).fill(2048);
-  const actPressBuffer = new Array(120).fill(15);
-  const predPressBuffer = new Array(120).fill(15);
+  const hwRawBuf = new Array(280).fill(2048);
+  const hwFiltBuf = new Array(280).fill(2048);
+  const simActBuf = new Array(130).fill(15);
+  const simPredBuf = new Array(130).fill(15);
 
+  let activeTab = "hw";
   let audioEnabled = false;
   let audioCtx = null;
   let lastBeepTime = 0;
+  let serialConnected = false;
+  let demoLeadOff = false;
+
+  function switchTab(tab) {
+    activeTab = tab;
+    ["hw", "sim"].forEach(t => {
+      document.getElementById("tabBtn-" + t).classList.toggle("active", t === tab);
+      document.getElementById("panel-" + t).classList.toggle("active", t === tab);
+    });
+  }
 
   function toggleAudio() {
     audioEnabled = !audioEnabled;
@@ -635,12 +657,12 @@
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     }
     const btn = document.getElementById("audioToggleBtn");
-    btn.textContent = audioEnabled ? "Audio Siren: ARMED" : "Audio Siren: MUTED";
+    btn.textContent = audioEnabled ? "Siren Audio: ARMED" : "Siren Audio: MUTED";
     btn.classList.toggle("on", audioEnabled);
   }
 
   function playClinicalBeep(isAsynchrony) {
-    if (!audioEnabled || !audioCtx) return;
+    if (!audioEnabled || !audioCtx || activeTab !== "sim") return;
     const nowMs = Date.now();
     if (nowMs - lastBeepTime < 1400) return;
     lastBeepTime = nowMs;
@@ -670,62 +692,113 @@
     }
   }
 
-  function renderOscilloscopes() {
-    const ecgCanvas = document.getElementById("ecgCanvas");
-    const eCtx = ecgCanvas.getContext("2d");
-    ecgCanvas.width = ecgCanvas.clientWidth;
-    ecgCanvas.height = ecgCanvas.clientHeight;
-    const ew = ecgCanvas.width, eh = ecgCanvas.height;
-    eCtx.clearRect(0, 0, ew, eh);
-    drawGrid(eCtx, ew, eh, 16, 6);
+  function drawLineTrace(canvasId, buffer, strokeColor, maxVal, dashed = false) {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas || canvas.clientWidth === 0) return;
+    const ctx = canvas.getContext("2d");
+    canvas.width = canvas.clientWidth;
+    canvas.height = canvas.clientHeight;
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    drawGrid(ctx, w, h, 16, 6);
 
-    eCtx.strokeStyle = "#22c55e";
-    eCtx.lineWidth = 2;
-    eCtx.beginPath();
-    for (let i = 0; i < ecgBuffer.length; i++) {
-      const x = (i / (ecgBuffer.length - 1)) * ew;
-      const y = eh - ((ecgBuffer[i] / 4095) * (eh - 20) + 10);
-      if (i === 0) eCtx.moveTo(x, y);
-      else eCtx.lineTo(x, y);
+    ctx.save();
+    if (dashed) ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < buffer.length; i++) {
+      const x = (i / (buffer.length - 1)) * w;
+      const clamped = Math.min(maxVal, Math.max(0, buffer[i]));
+      const y = h - ((clamped / maxVal) * (h - 20) + 10);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
     }
-    eCtx.stroke();
+    ctx.stroke();
+    ctx.restore();
+  }
 
-    const pCanvas = document.getElementById("pressCanvas");
-    const pCtx = pCanvas.getContext("2d");
-    pCanvas.width = pCanvas.clientWidth;
-    pCanvas.height = pCanvas.clientHeight;
-    const pw = pCanvas.width, ph = pCanvas.height;
-    pCtx.clearRect(0, 0, pw, ph);
-    drawGrid(pCtx, pw, ph, 16, 6);
+  function renderAllCanvases() {
+    if (activeTab === "hw") {
+      drawLineTrace("hwFiltCanvas", hwFiltBuf, "#22c55e", 4095, false);
+      drawLineTrace("hwRawCanvas", hwRawBuf, "#f59e0b", 4095, false);
+    } else {
+      const pCanvas = document.getElementById("simPressCanvas");
+      if (pCanvas && pCanvas.clientWidth > 0) {
+        const ctx = pCanvas.getContext("2d");
+        pCanvas.width = pCanvas.clientWidth;
+        pCanvas.height = pCanvas.clientHeight;
+        const w = pCanvas.width, h = pCanvas.height;
+        ctx.clearRect(0, 0, w, h);
+        drawGrid(ctx, w, h, 16, 6);
 
-    // Predicted baseline (dashed amber)
-    pCtx.save();
-    pCtx.setLineDash([6, 4]);
-    pCtx.strokeStyle = "#f59e0b";
-    pCtx.lineWidth = 2;
-    pCtx.beginPath();
-    for (let i = 0; i < predPressBuffer.length; i++) {
-      const x = (i / (predPressBuffer.length - 1)) * pw;
-      const y = ph - ((Math.min(35, Math.max(0, predPressBuffer[i])) / 35) * (ph - 20) + 10);
-      if (i === 0) pCtx.moveTo(x, y);
-      else pCtx.lineTo(x, y);
+        // Baseline dashed amber
+        ctx.save();
+        ctx.setLineDash([6, 4]);
+        ctx.strokeStyle = "#f59e0b";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i < simPredBuf.length; i++) {
+          const x = (i / (simPredBuf.length - 1)) * w;
+          const y = h - ((Math.min(35, Math.max(0, simPredBuf[i])) / 35) * (h - 20) + 10);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // Simulated actual cyan
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        for (let i = 0; i < simActBuf.length; i++) {
+          const x = (i / (simActBuf.length - 1)) * w;
+          const y = h - ((Math.min(35, Math.max(0, simActBuf[i])) / 35) * (h - 20) + 10);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
     }
-    pCtx.stroke();
-    pCtx.restore();
+    requestAnimationFrame(renderAllCanvases);
+  }
 
-    // Actual pressure (solid cyan)
-    pCtx.strokeStyle = "#38bdf8";
-    pCtx.lineWidth = 2.4;
-    pCtx.beginPath();
-    for (let i = 0; i < actPressBuffer.length; i++) {
-      const x = (i / (actPressBuffer.length - 1)) * pw;
-      const y = ph - ((Math.min(35, Math.max(0, actPressBuffer[i])) / 35) * (ph - 20) + 10);
-      if (i === 0) pCtx.moveTo(x, y);
-      else pCtx.lineTo(x, y);
+  async function scanPorts() {
+    try {
+      const res = await fetch("/api/serial/ports");
+      const data = await res.json();
+      const sel = document.getElementById("serialPortSelect");
+      const current = sel.value;
+      if (!data.ports || data.ports.length === 0) {
+        sel.innerHTML = `<option value="">No COM ports found</option>`;
+      } else {
+        sel.innerHTML = data.ports.map(p => `<option value="${p}">${p}</option>`).join("");
+        if (data.ports.includes(current)) sel.value = current;
+      }
+    } catch (e) {
+      console.error(e);
     }
-    pCtx.stroke();
+  }
 
-    requestAnimationFrame(renderOscilloscopes);
+  async function toggleSerialConnect() {
+    if (serialConnected) {
+      await fetch("/api/serial/disconnect", { method: "POST" });
+      return;
+    }
+    const port = document.getElementById("serialPortSelect").value;
+    if (!port) return;
+    await fetch("/api/serial/connect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ port: port, baud: 115200 })
+    });
+  }
+
+  async function toggleDemoLeadOff() {
+    demoLeadOff = !demoLeadOff;
+    await fetch("/api/hardware/demo_leadoff", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ leads_off: demoLeadOff })
+    });
   }
 
   async function selectScenario(name) {
@@ -736,12 +809,13 @@
     });
     const payload = await res.json();
     if (payload.state) {
+      const simPt = payload.state.simulator.patient;
       document.getElementById("rngOffset").value = 0;
       document.getElementById("lblOffset").textContent = "0.0 cmH2O";
-      document.getElementById("rngHr").value = Math.round(payload.state.patient.hr);
-      document.getElementById("lblHr").textContent = Math.round(payload.state.patient.hr) + " bpm";
-      document.getElementById("rngSpo2").value = payload.state.patient.spo2;
-      document.getElementById("lblSpo2").textContent = payload.state.patient.spo2 + " %";
+      document.getElementById("rngHr").value = Math.round(simPt.hr);
+      document.getElementById("lblHr").textContent = Math.round(simPt.hr) + " bpm";
+      document.getElementById("rngSpo2").value = simPt.spo2;
+      document.getElementById("lblSpo2").textContent = simPt.spo2 + " %";
       applySnapshot(payload.state);
     }
   }
@@ -760,37 +834,91 @@
       await fetch("/api/scenario", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          overrides: { pressure_offset: offset, hr: hr, spo2: spo2 }
-        })
+        body: JSON.stringify({ overrides: { pressure_offset: offset, hr: hr, spo2: spo2 } })
       });
     }, 80);
   }
 
   function applySnapshot(data) {
-    document.getElementById("clockTag").textContent = data.timestamp;
-    document.getElementById("sourcePill").textContent = "SOURCE: " + data.source_mode;
-    document.getElementById("suppressedCount").textContent = data.metrics.suppressed_false_alarms;
+    if (!data || !data.hardware_ecg || !data.simulator) return;
+    // ---------------- TAB 1: HARDWARE ECG ----------------
+    const hw = data.hardware_ecg;
+    document.getElementById("hwClockTag").textContent = data.timestamp;
+    serialConnected = hw.serial_status.startsWith("CONNECTED") || hw.serial_status === "CONNECTING";
 
-    // Highlight active scenario button
+    const connBtn = document.getElementById("btnSerialConnect");
+    connBtn.textContent = serialConnected ? "Disconnect" : "Connect ESP32-S2";
+    connBtn.className = serialConnected ? "ctrl-btn danger" : "ctrl-btn primary";
+
+    const pill = document.getElementById("hwSourcePill");
+    if (hw.is_live) {
+      pill.textContent = "ECG: " + hw.source;
+      pill.className = "pill pill-live";
+    } else {
+      pill.textContent = "ECG: DEMO PREVIEW";
+      pill.className = "pill pill-demo";
+    }
+
+    const notice = document.getElementById("hwNoticeBar");
+    const nTitle = document.getElementById("hwNoticeTitle");
+    const nSub = document.getElementById("hwNoticeSub");
+    if (hw.leads_off) {
+      notice.className = "notice-bar notice-leadoff";
+      nTitle.textContent = "ELECTRODE LEAD-OFF DETECTED (LO+ / LO- HIGH)";
+      nSub.textContent = "Re-attach AD8232 electrodes. Digital 50 Hz notch filter registers have been reset.";
+    } else if (hw.is_live) {
+      notice.className = "notice-bar notice-live";
+      nTitle.textContent = `LIVE ESP32-S2 STREAM ACTIVE (${hw.source})`;
+      nSub.textContent = `Receiving real 12-bit AD8232 ECG frames @ 200 Hz (Total samples: ${hw.samples_received}).`;
+    } else if (hw.serial_error) {
+      notice.className = "notice-bar notice-leadoff";
+      nTitle.textContent = `Serial Port Error (${hw.serial_port || ""})`;
+      nSub.textContent = hw.serial_error + " — Close Arduino Serial Monitor/Plotter if it holds the COM port open.";
+    } else {
+      notice.className = "notice-bar";
+      nTitle.textContent = "Hardware Status: Demo ECG Preview Active";
+      nSub.innerHTML = "Connect your ESP32-S2 running <code>firmware/ecg_bench_test.ino</code> via USB and select its COM port for real AD8232 waveforms.";
+    }
+
+    document.getElementById("btnDemoLeadOff").textContent = hw.demo_lead_off ? "Restore Demo Leads" : "Test Lead-Off";
+    document.getElementById("hwPortCell").textContent = hw.serial_port ? `${hw.serial_port} @ 115200` : "115200 baud (USB CDC)";
+
+    hw.filtered_burst.forEach(v => { hwFiltBuf.push(v); if (hwFiltBuf.length > 280) hwFiltBuf.shift(); });
+    hw.raw_burst.forEach(v => { hwRawBuf.push(v); if (hwRawBuf.length > 280) hwRawBuf.shift(); });
+
+    document.getElementById("hwFiltTag").textContent =
+      `FILTERED ADC: ${Math.round(hw.adc_filtered)} • LEADS: ${hw.leads_off ? "OFF" : "OK"}`;
+    document.getElementById("hwRawTag").textContent =
+      `RAW ADC: ${Math.round(hw.adc_raw)} • 12-BIT [0..4095]`;
+
+    document.getElementById("hwBpm").innerHTML =
+      hw.bpm !== null ? `${hw.bpm} <span class="stat-unit">bpm</span>` : `-- <span class="stat-unit">${hw.leads_off ? "LEAD OFF" : "WAIT"}</span>`;
+    const leadEl = document.getElementById("hwLeadState");
+    leadEl.textContent = hw.leads_off ? "LEAD OFF" : "CONNECTED";
+    leadEl.style.color = hw.leads_off ? "var(--red)" : "var(--green)";
+    document.getElementById("hwFiltVal").innerHTML = `${Math.round(hw.adc_filtered)} <span class="stat-unit">/ 4095</span>`;
+    document.getElementById("hwNoiseSpread").textContent = `${Math.round(hw.raw_spread)} → ${Math.round(hw.filt_spread)}`;
+
+    // ---------------- TAB 2: DUAL-AI SIMULATOR ----------------
+    const sim = data.simulator;
+    document.getElementById("simClockTag").textContent = data.timestamp;
+    document.getElementById("suppressedCount").textContent = sim.suppressed_false_alarms;
+
     ["nominal", "equipment_fault", "clinical_crisis", "asynchrony"].forEach(s => {
-      const btn = document.getElementById("btn-" + s);
-      btn.className = "sc-btn" + (data.active_scenario === s ? " active-" + s : "");
+      document.getElementById("btn-" + s).className = "sc-btn" + (sim.active_scenario === s ? " active-" + s : "");
     });
 
-    // Arbitrator Banner
-    const st = data.arbitration.state;
-    const banner = document.getElementById("arbBanner");
-    banner.className = "arbitrator-banner theme-" + st;
+    const st = sim.arbitration.state;
+    document.getElementById("arbBanner").className = "arbitrator-banner theme-" + st;
     const badge = document.getElementById("arbStateBadge");
     badge.className = "arb-badge badge-" + st;
     badge.textContent = st;
-    document.getElementById("arbExplain").textContent = data.arbitration.explanation;
+    document.getElementById("arbExplain").textContent = sim.arbitration.explanation;
     document.getElementById("arbRoute").textContent =
-      `Routed Responder: ${data.arbitration.target_responder} • Urgency: ${data.arbitration.urgency_level}`;
+      `Routed Responder: ${sim.arbitration.target_responder} • Urgency: ${sim.arbitration.urgency_level}`;
 
     const siren = document.getElementById("sirenChip");
-    if (data.arbitration.audible_in_icu) {
+    if (sim.arbitration.audible_in_icu) {
       siren.textContent = "BEDSIDE SIREN: ACTIVE";
       siren.style.background = "var(--red-bg)";
       siren.style.color = "#fb7185";
@@ -808,78 +936,42 @@
       siren.style.borderColor = "var(--border)";
     }
 
-    // Push oscilloscope samples
-    if (Array.isArray(data.patient.ecg_burst)) {
-      data.patient.ecg_burst.forEach(pt => {
-        ecgBuffer.push(pt);
-        if (ecgBuffer.length > 240) ecgBuffer.shift();
-      });
-    }
-    actPressBuffer.push(data.machine.actual_pressure);
-    if (actPressBuffer.length > 120) actPressBuffer.shift();
-    predPressBuffer.push(data.machine.predicted_pressure);
-    if (predPressBuffer.length > 120) predPressBuffer.shift();
+    simActBuf.push(sim.machine.actual_pressure); if (simActBuf.length > 130) simActBuf.shift();
+    simPredBuf.push(sim.machine.predicted_pressure); if (simPredBuf.length > 130) simPredBuf.shift();
 
-    document.getElementById("ecgStatusTag").textContent =
-      `ADC: ${Math.round(data.patient.ecg_adc)} • LEADS: ${data.patient.leads_off ? "OFF" : "OK"}`;
+    document.getElementById("valActP").innerHTML = `${sim.machine.actual_pressure.toFixed(1)} <span class="stat-unit">cmH2O</span>`;
+    document.getElementById("valPredP").innerHTML = `${sim.machine.predicted_pressure.toFixed(1)} <span class="stat-unit">cmH2O</span>`;
+    document.getElementById("valDeltaP").innerHTML = `${sim.machine.pressure_residual.toFixed(1)} <span class="stat-unit">cmH2O</span>`;
+    document.getElementById("valMotor").innerHTML = `${sim.machine.motor_current_mA.toFixed(0)} <span class="stat-unit">mA</span>`;
 
-    // Machine Metrics
-    document.getElementById("valActP").innerHTML = `${data.machine.actual_pressure.toFixed(1)} <span class="stat-unit">cmH2O</span>`;
-    document.getElementById("valPredP").innerHTML = `${data.machine.predicted_pressure.toFixed(1)} <span class="stat-unit">cmH2O</span>`;
-    document.getElementById("valDeltaP").innerHTML = `${data.machine.pressure_residual.toFixed(1)} <span class="stat-unit">cmH2O</span>`;
-    document.getElementById("valMotor").innerHTML = `${data.machine.motor_current_mA.toFixed(0)} <span class="stat-unit">mA</span>`;
-
-    const machPct = Math.min(100, Math.round((data.machine.pressure_residual / 6.0) * 100));
-    document.getElementById("lblMachPct").textContent =
-      data.machine.pressure_residual >= 2.0 ? "FAULT DETECTED" : "NOMINAL";
+    const machPct = Math.min(100, Math.round((sim.machine.pressure_residual / 6.0) * 100));
+    document.getElementById("lblMachPct").textContent = sim.machine.pressure_residual >= 2.0 ? "FAULT" : "NOMINAL";
     const barM = document.getElementById("barMach");
     barM.style.width = machPct + "%";
-    barM.style.background = data.machine.pressure_residual >= 2.0 ? "var(--amber)" : "var(--green)";
+    barM.style.background = sim.machine.pressure_residual >= 2.0 ? "var(--amber)" : "var(--green)";
 
-    // Patient Metrics
-    document.getElementById("valHr").innerHTML = `${data.patient.hr.toFixed(0)} <span class="stat-unit">bpm</span>`;
-    document.getElementById("valSpo2").innerHTML = `${data.patient.spo2.toFixed(1)} <span class="stat-unit">%</span>`;
-    const si = data.features["3_shock_index"];
+    document.getElementById("valHr").innerHTML = `${sim.patient.hr.toFixed(0)} <span class="stat-unit">bpm</span>`;
+    document.getElementById("valSpo2").innerHTML = `${sim.patient.spo2.toFixed(1)} <span class="stat-unit">%</span>`;
+    const si = sim.features["3_shock_index"];
     const siEl = document.getElementById("valSi");
     siEl.textContent = si.toFixed(3);
     siEl.style.color = si >= 0.9 ? "#fb7185" : "#e2e8f0";
-    document.getElementById("valBp").textContent = `${Math.round(data.patient.sbp)}/${Math.round(data.patient.dbp)}`;
+    document.getElementById("valBp").textContent = `${Math.round(sim.patient.sbp)}/${Math.round(sim.patient.dbp)}`;
 
-    const riskPct = Math.round(data.patient.risk_score * 100);
+    const riskPct = Math.round(sim.patient.risk_score * 100);
     document.getElementById("lblPatPct").textContent = riskPct + "%";
     const barP = document.getElementById("barPat");
     barP.style.width = riskPct + "%";
     barP.style.background = riskPct >= 60 ? "var(--red)" : "var(--blue)";
 
-    // Spatial Ward Grid
-    const ward = document.getElementById("wardGrid");
-    ward.innerHTML = data.beds.map((b, i) => `
-      <div class="bed-card ${i === 0 ? "active theme-" + b.state : ""}">
-        <div>
-          <div class="bed-title">${b.bed_id}</div>
-          <div class="bed-sub">${b.patient_label}</div>
-          <span class="bed-state-tag badge-${b.state}">${b.state.split("_")[0]}</span>
-        </div>
-        <div class="bed-metrics">
-          <div>HR ${b.hr} bpm</div>
-          <div>SpO2 ${b.spo2}%</div>
-          <div>P ${b.pressure} cmH2O</div>
-        </div>
-      </div>
-    `).join("");
-
-    // 18 Features Grid
-    const fg = document.getElementById("featureGrid");
-    fg.innerHTML = Object.entries(data.features).map(([k, v]) => `
+    document.getElementById("featureGrid").innerHTML = Object.entries(sim.features).map(([k, v]) => `
       <div class="feat-cell">
         <span class="feat-name" title="${k}">${k.replace(/^\d+_/, "")}</span>
         <span class="feat-val">${v}</span>
       </div>
     `).join("");
 
-    // Dispatch Log
-    const dl = document.getElementById("dispatchLog");
-    dl.innerHTML = data.dispatch_log.map(item => `
+    document.getElementById("dispatchLog").innerHTML = sim.dispatch_log.map(item => `
       <div class="log-item">
         <div class="log-top">
           <span class="badge-${item.state}" style="padding:1px 6px; border-radius:4px;">${item.state}</span>
@@ -897,13 +989,15 @@
       const data = await res.json();
       applySnapshot(data);
     } catch (err) {
-      console.error("Telemetry poll error:", err);
+      console.error("Poll error:", err);
+    } finally {
+      setTimeout(pollTelemetry, 350);
     }
   }
 
-  renderOscilloscopes();
+  scanPorts();
+  renderAllCanvases();
   pollTelemetry();
-  setInterval(pollTelemetry, 220);
 </script>
 </body>
 </html>

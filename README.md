@@ -117,12 +117,13 @@ Configured in [`firmware/esp32_sensor_node.ino`](firmware/esp32_sensor_node.ino)
 
 ## Quickstart & Local Verification
 
-### 1. Launch the ICU Digital Twin Dashboard
-Starts the interactive web dashboard (`http://127.0.0.1:5000`) connected directly to `ICUTelemetryPipeline` and `RootCauseDisambiguationEngine`:
+### 1. Launch the ICU Hardware Bench & Digital Twin Dashboard
+Starts the interactive web dashboard (`http://127.0.0.1:5000`) with two separated modes:
 ```bash
 python dashboard/app.py
 ```
-*Includes real-time ECG and Airway Pressure HTML5 Canvas oscilloscopes, 4 clinical/mechanical fault-injection scenarios, live 18-feature readout, and `/api/ingest` support for ESP32 telemetry.*
+- **Tab 1 — Live ECG Hardware (`ESP32-S2 + AD8232`):** Connects directly to your ESP32-S2 USB `COM` port at `115200` baud (zero extra serial packages needed on Windows), displays **Raw vs. 50 Hz Notch-Filtered ECG** at `200 Hz`, detects Lead-Off (`LO+`/`LO-`), and extracts R-peak Heart Rate (`BPM`).
+- **Tab 2 — Dual-AI Disambiguation Simulator (`[SIMULATED]`):** Runs `ICUTelemetryPipeline` and `RootCauseDisambiguationEngine` across 4 clinical/mechanical fault scenarios.
 
 ### 2. Run the Feature Engineering Pipeline
 Computes 18 features per cycle (MAP, Pulse Pressure, Shock Index, Modified Shock Index, ROX Index, compliance proxy, rolling means, rolling standard deviations, and temporal rates of change) using pure Python:
