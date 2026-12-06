@@ -27,7 +27,8 @@ Existing ICU monitoring systems treat physiological vitals (heart rate, SpO2) an
 VitalSync/
 │
 ├── firmware/
-│   └── esp32_sensor_node.ino          # ESP32-S2 sensor telemetry with 50 Hz digital notch filter
+│   ├── ecg_bench_test.ino             # Standalone 200 Hz AD8232 ECG + 50 Hz notch test (Arduino IDE)
+│   └── esp32_sensor_node.ino          # Full ESP32-S2 multi-sensor node + MQTT JSON telemetry
 │
 ├── data_pipeline/
 │   └── feature_engineering.py        # Pipeline computing 18 rolling temporal & hemodynamic features
@@ -49,8 +50,8 @@ VitalSync/
 
 | Module | Review-2 Completed Work | Status |
 | :--- | :--- | :---: |
-| **Edge Hardware (ECE)** | Wired ESP32-S2 with AD8232 ECG (ADC1), MAX30100 (SpO2/HR), BMP280, and INA219. | ✅ **Done** |
-| **Signal Processing** | Implemented 2nd-order 50 Hz digital notch filter on ESP32 to eliminate AC mains powerline hum. | ✅ **Done** |
+| **Edge Hardware (ECE)** | Wired ESP32-S2 with AD8232 ECG (GPIO 4/8/9, ADC1); mapped I2C bus (GPIO 10/11) for MAX30100, BMP280, and INA219. | ✅ **Done** |
+| **Signal Processing** | Implemented 2nd-order 50 Hz digital notch filter @ 200 Hz (`Fs/4`) on ESP32-S2 to suppress AC mains hum. | ✅ **Done** |
 | **IoT Telemetry** | Micro-batch JSON serialization with guaranteed QoS 1 MQTT delivery over local hospital Wi-Fi. | ✅ **Done** |
 | **Data Engineering** | Structured Google Brain Ventilator (100k+ cycles) and MIMIC-IV clinical datasets. | ✅ **Done** |
 | **Feature Extraction** | Formulated 18 rolling statistical and hemodynamic features (Shock Index, ROX Index, MAP, variance). | ✅ **Done** |
