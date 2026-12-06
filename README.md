@@ -23,6 +23,8 @@ A major root cause is that **patient physiological monitors and life-support mac
 
 ## System Architecture & Working Principle
 
+![VitalSync System Architecture](docs/system_architecture.png)
+
 ```text
 +-----------------------------------------------------------------------------+
 | 1. EDGE SENSING & CONDITIONING (ESP32-S2 @ 200 Hz)                          |
@@ -78,6 +80,8 @@ Cloud-based medical digital twins introduce WAN round-trip latency and expose se
 
 ```text
 VitalSync/
+├── docs/
+│   └── system_architecture.png       # System architecture diagram
 ├── firmware/
 │   ├── ecg_bench_test.ino            # Standalone 200 Hz AD8232 + 50 Hz notch sketch (Arduino IDE)
 │   └── esp32_sensor_node.ino         # ESP32-S2 multi-sensor telemetry node + MQTT JSON publisher
