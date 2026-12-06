@@ -1,128 +1,156 @@
 # VitalSync: Smart Hospital Digital Twin
-### *Dual-AI Edge Telemetry & Real-Time Root-Cause ICU Disambiguation Engine*
+
+**Dual-Stream Edge Telemetry & Real-Time Root-Cause ICU Disambiguation Engine**
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
-[![C++](https://img.shields.io/badge/Firmware-ESP32--S2-red.svg)](https://espressif.com/)
+[![Firmware](https://img.shields.io/badge/ESP32--S2-Arduino%20%2F%20C%2B%2B-red.svg)](https://www.espressif.com/)
 [![Docker](https://img.shields.io/badge/Docker-Mosquitto%20%7C%20InfluxDB-2496ED.svg)](https://www.docker.com/)
-[![MQTT](https://img.shields.io/badge/Protocol-MQTT%20QoS%201-orange.svg)](https://mqtt.org/)
-[![Milestone](https://img.shields.io/badge/MDP%20Review%202-20%25%20Completed-brightgreen.svg)]()
+[![Protocol](https://img.shields.io/badge/Telemetry-MQTT%20%2F%20WebSockets-orange.svg)](https://mqtt.org/)
 
 ---
 
-## 📌 Executive Summary
+## Why VitalSync?
 
-Modern Intensive Care Units (ICUs) face a critical crisis: **between 72% and 99% of all bedside medical alarms are clinically non-actionable or false.** This leads to severe sensory desensitization ("alarm fatigue"), sleep disruption for critical patients, and delayed response times during genuine cardiac or respiratory arrests.
+Intensive Care Units (ICUs) suffer from severe **alarm fatigue**: clinical studies report that **72% to 99% of bedside monitor alarms are false or clinically non-actionable**. Constant non-actionable sirens desensitize clinical staff, disrupt patient recovery, and increase the risk of delayed intervention during genuine life-threatening events.
 
-Existing ICU monitoring systems treat physiological vitals (heart rate, SpO2) and life-support machine mechanics (ventilator airway pressure, motor current) as isolated data silos. When an airway pressure threshold triggers, nurses cannot distinguish whether:
-1. The **patient is deteriorating** (bronchospasm, pulmonary edema), or
-2. The **equipment is mechanically failing** (loose breathing tube, humidification water trap blockage, or valve wear).
+A major root cause is that **patient physiological monitors and life-support machines operate as disconnected silos**:
+- Traditional monitors raise threshold alerts on single-instant spikes (e.g., coughing, motion artifacts, or electrode shifts).
+- When a ventilator airway pressure alarm triggers, clinicians cannot immediately tell whether the **patient is deteriorating** (e.g., bronchospasm, pulmonary edema) or the **equipment has a mechanical fault** (e.g., loose breathing circuit, condensation trap blockage, or valve leak).
 
-**VitalSync** solves this fundamental blindspot by building a high-speed, offline edge digital twin that cross-references continuous patient vitals with ventilator pneumatic telemetry, isolating the actual root cause in real time and routing alerts appropriately.
+**VitalSync** bridges both streams at the hospital edge. By pairing real-time patient vital trends with expected ventilator mechanics inside an on-premise digital twin, the system isolates the true root cause of an anomaly and routes alerts only to the team equipped to act on it.
 
 ---
 
-## 🗂️ Repository Architecture
+## System Architecture & Working Principle
+
+```text
++-----------------------------------------------------------------------------+
+| 1. EDGE SENSING & CONDITIONING (ESP32-S2 @ 200 Hz)                          |
+|   • Patient Stream  : AD8232 ECG (ADC1 GPIO 4, LO+/LO- GPIO 8/9)            |
+|                       MAX30100 SpO2 & HR (I2C 0x57)                         |
+|   • Machine Stream  : BMP280 Airway Pressure (I2C 0x76)                     |
+|                       INA219 Motor Current & Voltage (I2C 0x40)             |
+|   • Signal Filtering: 2nd-order 50 Hz IIR Notch Filter (Fs/4 = 50 Hz)       |
++--------------------------------------+--------------------------------------+
+                                       | JSON Frames via Wi-Fi (MQTT)
+                                       v
++-----------------------------------------------------------------------------+
+| 2. ON-PREMISE EDGE GATEWAY (Raspberry Pi 5 / Docker Stack)                  |
+|   • Eclipse Mosquitto (Port 1883 MQTT / Port 9001 WebSockets)               |
+|   • InfluxDB v2 Time-Series Database (Port 8086, 7-day retention)           |
++--------------------------------------+--------------------------------------+
+                                       |
+             +-------------------------+-------------------------+
+             v                                                   v
++-----------------------------+                   +-----------------------------+
+| 3A. MACHINE HEALTH TRACK    |                   | 3B. PATIENT HEALTH TRACK    |
+| • Airway pressure residual  |                   | • 18 sliding-window trends  |
+|   ΔP = |P_actual - P_pred|  |                   |   (Shock Index, MAP, ROX,   |
+| • Targets BiLSTM ventilator |                   |   rolling mean/std, d/dt)   |
+|   physics modeling          |                   | • Targets clinical risk     |
++--------------+--------------+                   +--------------+--------------+
+               |                                                 |
+               +------------------------+------------------------+
+                                        v
++-----------------------------------------------------------------------------+
+| 4. ROOT-CAUSE DISAMBIGUATION MATRIX (models/root_cause_engine.py)           |
+|   Cross-references ΔP >= 2.0 cmH2O vs. clinical risk >= 0.60                |
++-----------------------------------------------------------------------------+
+```
+
+### How the 4-State Decision Matrix Works
+
+Instead of triggering the same bedside siren for every threshold violation, `RootCauseDisambiguationEngine` evaluates the joint condition of machine deviation and patient risk:
+
+| State | Machine Fault (`ΔP >= 2.0 cmH2O`) | Patient Risk (`>= 0.60`) | Routed Target | Audible Bedside Alarm | Meaning |
+| :--- | :---: | :---: | :--- | :---: | :--- |
+| **`GREEN_NOMINAL`** | No | No | None (Background log) | No | Both patient and ventilator are stable. |
+| **`BLUE_CLINICAL_CRISIS`** | No | Yes | `ICU_Doctor_and_Nurses` | **Yes** | Patient deterioration with verified healthy ventilator mechanics. |
+| **`AMBER_EQUIPMENT_FAULT`** | Yes | No | `Biomedical_Engineering` | **No (Silent)** | Tube leak, occlusion, or valve anomaly while patient remains stable. |
+| **`RED_PATIENT_VENTILATOR_ASYNCHRONY`** | Yes | Yes | `Pulmonologist_and_Respiratory_Therapist` | **Yes** | Breathing distress coupled with airway pressure conflict. |
+
+### Why On-Premise Edge Execution?
+Cloud-based medical digital twins introduce WAN round-trip latency and expose sensitive patient waveforms to external networks. VitalSync is designed to run its broker, time-series storage, and inference pipeline locally on an edge gateway (e.g., Raspberry Pi 5), ensuring deterministic response and continued operation even during hospital internet outages.
+
+---
+
+## Repository Structure
 
 ```text
 VitalSync/
-│
 ├── firmware/
-│   ├── ecg_bench_test.ino             # Standalone 200 Hz AD8232 ECG + 50 Hz notch test (Arduino IDE)
-│   └── esp32_sensor_node.ino          # Full ESP32-S2 multi-sensor node + MQTT JSON telemetry
-│
+│   ├── ecg_bench_test.ino            # Standalone 200 Hz AD8232 + 50 Hz notch sketch (Arduino IDE)
+│   └── esp32_sensor_node.ino         # ESP32-S2 multi-sensor telemetry node + MQTT JSON publisher
 ├── data_pipeline/
-│   └── feature_engineering.py        # Pipeline computing 18 rolling temporal & hemodynamic features
-│
+│   └── feature_engineering.py        # Sliding-window extractor for 18 hemodynamic & rolling features
 ├── gateway/
-│   ├── docker-compose.yml             # Containerized Eclipse Mosquitto broker & InfluxDB v2
-│   ├── mosquitto.conf                 # Edge MQTT broker listener and persistence configuration
-│   └── test_mqtt_stream.py            # Telemetry serialization & micro-batch schema validator
-│
+│   ├── docker-compose.yml            # Container stack for Eclipse Mosquitto & InfluxDB v2
+│   ├── mosquitto.conf                # MQTT TCP (1883) & WebSocket (9001) listener config
+│   └── test_mqtt_stream.py           # JSON telemetry packet generator & schema validator
 ├── models/
-│   └── root_cause_engine.py           # 4-State Bivariate Decision Arbitrator matching Slide 8
-│
-└── README.md                          # Project documentation and Review-2 verification guide
+│   └── root_cause_engine.py          # 4-State Root-Cause Disambiguation Engine & scenario runner
+└── README.md
 ```
 
 ---
 
-## 🎯 Review-2 Milestone Deliverables (~20% Completion)
+## ESP32-S2 Hardware Pin Mapping
 
-| Module | Review-2 Completed Work | Status |
-| :--- | :--- | :---: |
-| **Edge Hardware (ECE)** | Wired ESP32-S2 with AD8232 ECG (GPIO 4/8/9, ADC1); mapped I2C bus (GPIO 10/11) for MAX30100, BMP280, and INA219. | ✅ **Done** |
-| **Signal Processing** | Implemented 2nd-order 50 Hz digital notch filter @ 200 Hz (`Fs/4`) on ESP32-S2 to suppress AC mains hum. | ✅ **Done** |
-| **IoT Telemetry** | Micro-batch JSON serialization with guaranteed QoS 1 MQTT delivery over local hospital Wi-Fi. | ✅ **Done** |
-| **Data Engineering** | Structured Google Brain Ventilator (100k+ cycles) and MIMIC-IV clinical datasets. | ✅ **Done** |
-| **Feature Extraction** | Formulated 18 rolling statistical and hemodynamic features (Shock Index, ROX Index, MAP, variance). | ✅ **Done** |
-| **Disambiguation Logic**| 4-State Root-Cause Arbitrator separating equipment faults from clinical emergencies. | ✅ **Done** |
+Configured in [`firmware/esp32_sensor_node.ino`](firmware/esp32_sensor_node.ino) and [`firmware/ecg_bench_test.ino`](firmware/ecg_bench_test.ino):
 
----
+| Peripheral | Signal | ESP32-S2 GPIO | Notes |
+| :--- | :--- | :--- | :--- |
+| **AD8232 ECG** | Analog Out (`OUTPUT`) | `GPIO 4` (`ADC1_CH3`) | 12-bit ADC (`0–4095`), 200 Hz sampling, powered at `3.3V` |
+| **AD8232 ECG** | Leads-Off (`LO+` / `LO-`) | `GPIO 8` / `GPIO 9` | Resets notch filter state on lead detachment |
+| **I2C Sensors** | `SDA` / `SCL` | `GPIO 10` / `GPIO 11` | Shared bus for `MAX30100` (`0x57`), `BMP280` (`0x76`), `INA219` (`0x40`) |
 
-## 🧠 The 4-State Root-Cause Disambiguation Logic
-
-Traditional monitors beep loudly regardless of root cause. VitalSync routes every event based on the joint state of both AI streams:
-
-```
-                  +-----------------------------------+
-                  |  Machine Telemetry (BiLSTM AI)    |
-                  |  ΔP = |P_actual - P_predicted|    |
-                  +-----------------+-----------------+
-                                    |
-          +-------------------------+-------------------------+
-          |                                                   |
-    ΔP < 2.0 (Nominal)                                 ΔP >= 2.0 (Fault)
-          |                                                   |
-   [Check Patient AI]                                  [Check Patient AI]
-   Risk >= 60%?                                        Risk >= 60%?
-     /        \                                          /        \
-   NO          YES                                     NO          YES
-   |            |                                       |            |
-   v            v                                       v            v
-STATE 1      STATE 2                                 STATE 3      STATE 4
-GREEN        BLUE                                    AMBER        RED
-Nominal      Patient Crisis                          Equipment    Asynchrony
-Operation    -> ICU Doctor                           Fault        -> Pulmonologist
-(Silent)     (Audible Siren)                         -> Bio-Eng   (Audible Siren)
-                                                     (Silent)
-```
-
-### Direct Clinical Benefit:
-- When a breathing tube pops loose (State 3), **zero loud sirens sound in the ICU room**. A silent maintenance ticket is dispatched directly to biomedical engineering, targeting a **>40% reduction in non-actionable alarms**.
+> **Why 200 Hz sampling?** The 2nd-order IIR notch filter uses coefficients centered at $F_s / 4$, cancelling **50 Hz** AC mains hum cleanly when sampled every `5 ms` (`200 Hz`) while preserving QRS complexes.
 
 ---
 
-## 🚀 Quickstart & Verification
+## Quickstart & Local Verification
 
-### 1. Test the 18-Feature Extraction Pipeline
+### 1. Run the Feature Engineering Pipeline
+Computes 18 features per cycle (MAP, Pulse Pressure, Shock Index, Modified Shock Index, ROX Index, compliance proxy, rolling means, rolling standard deviations, and temporal rates of change) using pure Python:
 ```bash
 python data_pipeline/feature_engineering.py
 ```
-*Output: Computes Shock Index, Pulse Pressure, 15-minute rolling averages, and rate of change vectors.*
 
-### 2. Test the Root-Cause Disambiguation Engine
+### 2. Run the Root-Cause Disambiguation Engine
+Simulates all 4 clinical/mechanical states and verifies responder routing:
 ```bash
 python models/root_cause_engine.py
 ```
-*Output: Simulates all 4 clinical scenarios and validates automatic alert routing.*
 
-### 3. Test MQTT Telemetry Ingestion Schema
+### 3. Validate the Telemetry JSON Schema
+Generates sample edge packets and verifies structural keys expected by the gateway:
 ```bash
 python gateway/test_mqtt_stream.py
 ```
-*Output: Validates JSON payload serialization and timestamp synchronization.*
 
-### 4. Deploy Local Gateway Container (Docker)
+### 4. Start the Edge Gateway Stack (Docker)
+Starts the local Mosquitto MQTT broker (`1883` / `9001`) and InfluxDB v2 (`8086`):
 ```bash
 cd gateway
 docker compose up -d
 ```
-*Starts local Mosquitto MQTT broker on port `1883` and InfluxDB time-series engine on port `8086`.*
+
+### 5. Bench-Test ECG Acquisition (Arduino IDE)
+1. Open [`firmware/ecg_bench_test.ino`](firmware/ecg_bench_test.ino) in Arduino IDE (tested with ESP32-S2 native USB).
+2. Power the AD8232 from `3V3` and connect `OUTPUT -> GPIO 4`, `LO+ -> GPIO 8`, `LO- -> GPIO 9`.
+3. Open **Tools → Serial Plotter** at `115200` baud to compare `Raw_ECG` and `Filtered_ECG`.
 
 ---
 
-## 🎓 Academic Attribution
+## Current Implementation Scope & Roadmap
 
-- **Project:** Major Development Project (MDP) – Review 2 (2026)
-- **Institution:** School of Electronics Engineering (SENSE), VIT Chennai
-- **Project Domain:** Healthcare IoT, Edge AI, Digital Twin, Biomedical Embedded Systems
+**Currently Implemented in Repository:**
+- Standalone and MQTT-enabled ESP32-S2 ECG acquisition with non-blocking 200 Hz timing, leads-off handling, and 50 Hz IIR notch filtering.
+- Pure-Python 18-feature rolling telemetry extractor (`ICUTelemetryPipeline`).
+- Docker Compose configuration for local Mosquitto MQTT + InfluxDB v2 ingestion and JSON payload schema validation.
+- 4-state `RootCauseDisambiguationEngine` decision arbitrator.
+
+**Planned Next Steps:**
+- Replace simulated I2C sensor stubs in `esp32_sensor_node.ino` with live `MAX30100`, `BMP280`, and `INA219` driver reads.
+- Train BiLSTM (ventilator dynamics) and XGBoost (clinical deterioration) models and export to ONNX for edge inference.
+- Build the live gateway inference worker and ICU Digital Twin web dashboard consuming WebSocket/InfluxDB streams.
