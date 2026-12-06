@@ -89,6 +89,7 @@ VitalSync/
 │   ├── ecg_bench_test.ino            # Standalone 200 Hz AD8232 + 50 Hz notch sketch (Arduino IDE)
 │   └── esp32_sensor_node.ino         # ESP32-S2 multi-sensor telemetry node + MQTT JSON publisher
 ├── data_pipeline/
+│   ├── ecg_analytics.py              # Real-time ECG SQI, R-peak HRV (SDNN/RMSSD) & 50 Hz dB attenuation
 │   └── feature_engineering.py        # Sliding-window extractor for 18 hemodynamic & rolling features
 ├── gateway/
 │   ├── docker-compose.yml            # Container stack for Eclipse Mosquitto & InfluxDB v2
@@ -122,7 +123,7 @@ Starts the interactive web dashboard (`http://127.0.0.1:5000`) with two separate
 ```bash
 python dashboard/app.py
 ```
-- **Tab 1 — Live ECG Hardware (`ESP32-S2 + AD8232`):** Connects directly to your ESP32-S2 USB `COM` port at `115200` baud (zero extra serial packages needed on Windows), displays **Raw vs. 50 Hz Notch-Filtered ECG** at `200 Hz`, detects Lead-Off (`LO+`/`LO-`), and extracts R-peak Heart Rate (`BPM`).
+- **Tab 1 — Live ECG Hardware (`ESP32-S2 + AD8232`):** Connects directly to your ESP32-S2 USB `COM` port at `115200` baud (zero extra serial packages needed on Windows), displays **Raw vs. 50 Hz Notch-Filtered ECG** at `200 Hz`, computes **Signal Quality Index (`SQI`)**, **HRV (`SDNN`/`RMSSD`)**, **50 Hz attenuation (`dB`)**, detects Lead-Off (`LO+`/`LO-`), and supports **CSV session recording**.
 - **Tab 2 — Dual-AI Disambiguation Simulator (`[SIMULATED]`):** Runs `ICUTelemetryPipeline` and `RootCauseDisambiguationEngine` across 4 clinical/mechanical fault scenarios.
 
 ### 2. Run the Feature Engineering Pipeline
@@ -161,7 +162,7 @@ docker compose up -d
 
 **Currently Implemented in Repository:**
 - Standalone and MQTT-enabled ESP32-S2 ECG acquisition with non-blocking 200 Hz timing, leads-off handling, and 50 Hz IIR notch filtering.
-- Pure-Python 18-feature rolling telemetry extractor (`ICUTelemetryPipeline`).
+- Pure-Python ECG signal analytics (`ECGAnalyticsEngine`: SQI artifact gating, R-peak HRV `SDNN`/`RMSSD`, 50 Hz DFT attenuation in dB) and 18-feature rolling telemetry extractor (`ICUTelemetryPipeline`).
 - Docker Compose configuration for local Mosquitto MQTT + InfluxDB v2 ingestion and JSON payload schema validation.
 - 4-state `RootCauseDisambiguationEngine` decision arbitrator.
 - Interactive Flask + HTML5 Canvas ICU Digital Twin dashboard (`dashboard/app.py`) for real-time waveform visualization and fault-injection demos.

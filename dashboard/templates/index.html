@@ -393,6 +393,9 @@
           <button class="ctrl-btn" onclick="scanPorts()">Scan Ports</button>
           <button class="ctrl-btn primary" id="btnSerialConnect" onclick="toggleSerialConnect()">Connect ESP32-S2</button>
           <button class="ctrl-btn warn" id="btnDemoLeadOff" onclick="toggleDemoLeadOff()">Test Lead-Off</button>
+          <button class="ctrl-btn warn" id="btnDemoArtifact" onclick="toggleDemoArtifact()">Test Motion Artifact</button>
+          <button class="ctrl-btn" id="btnRecordCsv" onclick="toggleRecordCsv()">Record CSV</button>
+          <a class="ctrl-btn primary" id="lnkDownloadCsv" href="#" style="display:none; text-decoration:none;">Download CSV</a>
         </div>
       </div>
 
@@ -420,7 +423,7 @@
         <div style="display:flex; flex-direction:column; gap:14px;">
           <div class="card">
             <div class="card-head">
-              <span class="card-title">AD8232 Live Telemetry</span>
+              <span class="card-title">AD8232 Telemetry &amp; Data Science Biomarkers</span>
               <span class="card-tag" id="hwClockTag">--:--:--</span>
             </div>
             <div class="stat-grid">
@@ -429,16 +432,24 @@
                 <div class="stat-val" id="hwBpm">-- <span class="stat-unit">bpm</span></div>
               </div>
               <div class="stat-box">
-                <div class="stat-label">Electrode Status</div>
-                <div class="stat-val" id="hwLeadState" style="color:var(--green);">CONNECTED</div>
+                <div class="stat-label">Signal Quality (SQI)</div>
+                <div class="stat-val" id="hwSqi" style="color:var(--green);">100% <span class="stat-unit">GOOD</span></div>
               </div>
               <div class="stat-box">
-                <div class="stat-label">Filtered ADC</div>
-                <div class="stat-val" id="hwFiltVal">-- <span class="stat-unit">/ 4095</span></div>
+                <div class="stat-label">HRV (SDNN / RMSSD)</div>
+                <div class="stat-val" id="hwHrv" style="font-size:15px;">-- / -- <span class="stat-unit">ms</span></div>
               </div>
               <div class="stat-box">
-                <div class="stat-label">Notch Spread (Raw &rarr; Filt)</div>
-                <div class="stat-val" id="hwNoiseSpread" style="font-size:14px;">-- &rarr; --</div>
+                <div class="stat-label">Mean R-R Interval</div>
+                <div class="stat-val" id="hwMeanRr">-- <span class="stat-unit">ms</span></div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">50 Hz Attenuation</div>
+                <div class="stat-val" id="hwSnrDb">-- <span class="stat-unit">dB</span></div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Noise Removed (RMS)</div>
+                <div class="stat-val" id="hwNoiseRms">-- <span class="stat-unit">ADC</span></div>
               </div>
             </div>
           </div>
@@ -446,7 +457,7 @@
           <div class="card">
             <div class="card-head">
               <span class="card-title">Verified ESP32-S2 + AD8232 Wiring</span>
-              <span class="card-tag">Arduino IDE 2.3.10</span>
+              <span class="card-tag" id="hwLeadStateTag" style="color:var(--green);">LEADS: CONNECTED</span>
             </div>
             <table class="pin-table">
               <thead>
@@ -463,11 +474,12 @@
 
           <div class="card" style="background:var(--panel-2);">
             <div class="card-head" style="margin-bottom:6px;">
-              <span class="card-title">Presentation Scope Note</span>
+              <span class="card-title">Data Science &amp; Hardware Notes</span>
+              <span class="card-tag" id="hwRecStatus">REC: IDLE</span>
             </div>
             <div style="font-size:11.5px; color:var(--muted); line-height:1.5;">
-              Only the <strong style="color:var(--text);">ESP32-S2 + AD8232 ECG</strong> hardware node is physically built and demonstrated here.
-              Use battery power + Ag/Cl gel pads on wrists/lower abdomen for clean QRS waves, and detach one lead to demonstrate live <strong style="color:#fb7185;">LO+/LO-</strong> safety gating.
+              Only <strong style="color:var(--text);">ESP32-S2 + AD8232 ECG</strong> hardware is wired here.
+              When <strong style="color:#fbbf24;">SQI &lt; 50%</strong> (e.g. fingertip motion noise or saturation), beat updates pause automatically to block false alarms. Use <strong style="color:var(--green);">Record CSV</strong> to capture lab data.
             </div>
           </div>
         </div>
@@ -642,6 +654,8 @@
   let lastBeepTime = 0;
   let serialConnected = false;
   let demoLeadOff = false;
+  let demoArtifact = false;
+  let recordingActive = false;
 
   function switchTab(tab) {
     activeTab = tab;
@@ -801,6 +815,29 @@
     });
   }
 
+  async function toggleDemoArtifact() {
+    demoArtifact = !demoArtifact;
+    await fetch("/api/hardware/demo_artifact", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ artifact: demoArtifact })
+    });
+  }
+
+  async function toggleRecordCsv() {
+    const endpoint = recordingActive ? "/api/ecg/record/stop" : "/api/ecg/record/start";
+    const res = await fetch(endpoint, { method: "POST" });
+    const data = await res.json();
+    if (!recordingActive && data.ok) {
+      document.getElementById("lnkDownloadCsv").style.display = "none";
+    } else if (recordingActive && data.ok && data.filename) {
+      const lnk = document.getElementById("lnkDownloadCsv");
+      lnk.href = "/api/ecg/record/download/" + encodeURIComponent(data.filename);
+      lnk.textContent = `Download (${data.rows} rows)`;
+      lnk.style.display = "inline-block";
+    }
+  }
+
   async function selectScenario(name) {
     const res = await fetch("/api/scenario", {
       method: "POST",
@@ -881,6 +918,14 @@
     }
 
     document.getElementById("btnDemoLeadOff").textContent = hw.demo_lead_off ? "Restore Demo Leads" : "Test Lead-Off";
+    document.getElementById("btnDemoArtifact").textContent = hw.demo_artifact ? "Stop Artifact Test" : "Test Motion Artifact";
+    recordingActive = Boolean(hw.recording_active);
+    const recBtn = document.getElementById("btnRecordCsv");
+    recBtn.textContent = recordingActive ? `Stop Rec (${hw.recording_rows})` : "Record CSV";
+    recBtn.className = recordingActive ? "ctrl-btn danger" : "ctrl-btn";
+    document.getElementById("hwRecStatus").textContent = recordingActive
+      ? `REC: ${hw.recording_rows} rows`
+      : (hw.recording_filename ? `SAVED: ${hw.recording_filename}` : "REC: IDLE");
     document.getElementById("hwPortCell").textContent = hw.serial_port ? `${hw.serial_port} @ 115200` : "115200 baud (USB CDC)";
 
     hw.filtered_burst.forEach(v => { hwFiltBuf.push(v); if (hwFiltBuf.length > 280) hwFiltBuf.shift(); });
@@ -893,11 +938,22 @@
 
     document.getElementById("hwBpm").innerHTML =
       hw.bpm !== null ? `${hw.bpm} <span class="stat-unit">bpm</span>` : `-- <span class="stat-unit">${hw.leads_off ? "LEAD OFF" : "WAIT"}</span>`;
-    const leadEl = document.getElementById("hwLeadState");
-    leadEl.textContent = hw.leads_off ? "LEAD OFF" : "CONNECTED";
-    leadEl.style.color = hw.leads_off ? "var(--red)" : "var(--green)";
-    document.getElementById("hwFiltVal").innerHTML = `${Math.round(hw.adc_filtered)} <span class="stat-unit">/ 4095</span>`;
-    document.getElementById("hwNoiseSpread").textContent = `${Math.round(hw.raw_spread)} → ${Math.round(hw.filt_spread)}`;
+
+    const sqiEl = document.getElementById("hwSqi");
+    sqiEl.innerHTML = `${hw.sqi_pct}% <span class="stat-unit">${hw.sqi_label}</span>`;
+    sqiEl.style.color = hw.sqi_pct >= 75 ? "var(--green)" : (hw.sqi_pct >= 45 ? "var(--amber)" : "var(--red)");
+
+    const sdnnTxt = hw.sdnn_ms !== null ? hw.sdnn_ms.toFixed(1) : "--";
+    const rmssdTxt = hw.rmssd_ms !== null ? hw.rmssd_ms.toFixed(1) : "--";
+    document.getElementById("hwHrv").innerHTML = `${sdnnTxt} / ${rmssdTxt} <span class="stat-unit">ms</span>`;
+    document.getElementById("hwMeanRr").innerHTML =
+      hw.mean_rr_ms !== null ? `${hw.mean_rr_ms.toFixed(0)} <span class="stat-unit">ms</span>` : `-- <span class="stat-unit">ms</span>`;
+    document.getElementById("hwSnrDb").innerHTML = `${hw.notch_attenuation_db.toFixed(1)} <span class="stat-unit">dB</span>`;
+    document.getElementById("hwNoiseRms").innerHTML = `${hw.removed_noise_rms.toFixed(1)} <span class="stat-unit">ADC</span>`;
+
+    const leadTag = document.getElementById("hwLeadStateTag");
+    leadTag.textContent = hw.leads_off ? "LEADS: OFF" : "LEADS: CONNECTED";
+    leadTag.style.color = hw.leads_off ? "var(--red)" : "var(--green)";
 
     // ---------------- TAB 2: DUAL-AI SIMULATOR ----------------
     const sim = data.simulator;

@@ -8,6 +8,9 @@ venv/
 env/
 .venv/
 
+# Recorded hardware test sessions
+data/ecg_recordings/*.csv
+
 # Presentations & Documents
 *.pptx
 ~$*.pptx

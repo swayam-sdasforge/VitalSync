@@ -9,6 +9,7 @@ Supports:
        - models.root_cause_engine.RootCauseDisambiguationEngine
 """
 
+import csv
 import json
 import math
 import os
@@ -22,12 +23,13 @@ from collections import deque
 from datetime import datetime
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, render_template, request, send_from_directory
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
+from data_pipeline.ecg_analytics import ECGAnalyticsEngine
 from data_pipeline.feature_engineering import ICUTelemetryPipeline
 from models.root_cause_engine import RootCauseDisambiguationEngine, SystemState
 
@@ -135,52 +137,6 @@ def generate_ecg_pair(phase: float, elapsed_s: float) -> Tuple[float, float]:
     return raw_clamped, clean_clamped
 
 
-class ECGBpmEstimator:
-    """Lightweight R-peak interval BPM estimator over a 200 Hz filtered ECG stream."""
-
-    def __init__(self, max_samples: int = 800) -> None:
-        self.samples: Deque[Tuple[float, float]] = deque(maxlen=max_samples)
-        self.peak_times: Deque[float] = deque(maxlen=8)
-        self.last_above = False
-        self.last_peak_time = 0.0
-        self.bpm: Optional[float] = None
-
-    def reset(self) -> None:
-        self.samples.clear()
-        self.peak_times.clear()
-        self.last_above = False
-        self.last_peak_time = 0.0
-        self.bpm = None
-
-    def push(self, ts: float, value: float) -> Optional[float]:
-        self.samples.append((ts, value))
-        if len(self.samples) < 80:
-            return self.bpm
-
-        vals = [v for _, v in list(self.samples)[-300:]]
-        vmin, vmax = min(vals), max(vals)
-        swing = vmax - vmin
-        if swing < 160.0:
-            self.last_above = False
-            return self.bpm
-
-        mean_v = sum(vals) / len(vals)
-        threshold = mean_v + 0.55 * (vmax - mean_v)
-        above = value >= threshold
-
-        if above and not self.last_above:
-            if (ts - self.last_peak_time) >= 0.30:  # 200 bpm upper bound refractory guard
-                if self.last_peak_time > 0.0:
-                    ibi = ts - self.last_peak_time
-                    if 0.30 <= ibi <= 1.80:
-                        inst_bpm = 60.0 / ibi
-                        self.peak_times.append(inst_bpm)
-                        self.bpm = round(sum(self.peak_times) / len(self.peak_times), 1)
-                self.last_peak_time = ts
-        self.last_above = above
-        return self.bpm
-
-
 class DigitalTwinState:
     """Thread-safe hardware ECG + dual-AI simulation state store."""
 
@@ -198,13 +154,23 @@ class DigitalTwinState:
 
         # Hardware ECG state (Tab 1)
         self.demo_lead_off = False
+        self.demo_artifact = False
         self.hw_ecg_raw_queue: Deque[float] = deque(maxlen=400)
         self.hw_ecg_filt_queue: Deque[float] = deque(maxlen=400)
         self.hw_leads_off = False
         self.hw_last_packet_ts = 0.0
         self.hw_sample_count = 0
         self.hw_source_label = "DEMO_ECG_PREVIEW"
-        self.bpm_estimator = ECGBpmEstimator()
+        self.hw_analytics = ECGAnalyticsEngine(sample_rate_hz=200.0)
+        self.demo_analytics = ECGAnalyticsEngine(sample_rate_hz=200.0)
+
+        # CSV session recording state
+        self.recordings_dir = os.path.join(REPO_ROOT, "data", "ecg_recordings")
+        self.recording_active = False
+        self.recording_filename: Optional[str] = None
+        self.recording_file: Any = None
+        self.recording_writer: Any = None
+        self.recording_rows = 0
 
         # Serial reader worker state
         self.serial_port: Optional[str] = None
@@ -218,6 +184,15 @@ class DigitalTwinState:
         self.start_time = time.time()
         self.last_tick_time = self.start_time
         self.ecg_phase = 0.0
+        self.demo_sample_clock = 0.0
+
+        # Pre-warm Demo ECG analytics with 4 seconds (800 samples @ 200 Hz) for realistic initial HRV/SQI
+        for _ in range(800):
+            self.demo_sample_clock += 0.005
+            prewarm_hr = 74.0 + 2.5 * math.sin(2.0 * math.pi * 0.2 * self.demo_sample_clock)
+            self.ecg_phase = (self.ecg_phase + (prewarm_hr / 60.0) * 0.005) % 1.0
+            r_v, f_v = generate_ecg_pair(self.ecg_phase, self.demo_sample_clock)
+            self.demo_analytics.push_sample(self.demo_sample_clock, r_v, f_v, False)
 
         for _ in range(15):
             self.pipeline.process_telemetry_point(
@@ -264,6 +239,81 @@ class DigitalTwinState:
         with self.lock:
             self.demo_lead_off = bool(lead_off)
 
+    def set_demo_artifact(self, artifact: bool) -> None:
+        with self.lock:
+            self.demo_artifact = bool(artifact)
+
+    def _write_csv_row(
+        self,
+        source: str,
+        leads_off: bool,
+        raw_val: float,
+        filt_val: float,
+        metrics: Dict[str, Any],
+    ) -> None:
+        if not self.recording_active or self.recording_writer is None:
+            return
+        self.recording_writer.writerow(
+            [
+                datetime.now().isoformat(timespec="milliseconds"),
+                source,
+                leads_off,
+                round(raw_val, 2),
+                round(filt_val, 2),
+                metrics.get("bpm") or "",
+                metrics.get("sdnn_ms") or "",
+                metrics.get("rmssd_ms") or "",
+                metrics.get("sqi_pct"),
+                metrics.get("sqi_label"),
+                metrics.get("notch_attenuation_db"),
+            ]
+        )
+        self.recording_rows += 1
+
+    def start_recording(self) -> Dict[str, Any]:
+        with self.lock:
+            if self.recording_active:
+                return {"filename": self.recording_filename, "rows": self.recording_rows}
+            os.makedirs(self.recordings_dir, exist_ok=True)
+            fname = f"ecg_session_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+            fpath = os.path.join(self.recordings_dir, fname)
+            self.recording_file = open(fpath, "w", newline="", encoding="utf-8")
+            self.recording_writer = csv.writer(self.recording_file)
+            self.recording_writer.writerow(
+                [
+                    "timestamp_iso",
+                    "source",
+                    "leads_off",
+                    "raw_ecg",
+                    "filtered_ecg",
+                    "bpm",
+                    "sdnn_ms",
+                    "rmssd_ms",
+                    "sqi_pct",
+                    "sqi_label",
+                    "notch_attenuation_db",
+                ]
+            )
+            self.recording_filename = fname
+            self.recording_rows = 0
+            self.recording_active = True
+            return {"filename": fname, "rows": 0}
+
+    def stop_recording(self) -> Dict[str, Any]:
+        with self.lock:
+            fname = self.recording_filename
+            rows = self.recording_rows
+            self.recording_active = False
+            if self.recording_file is not None:
+                try:
+                    self.recording_file.flush()
+                    self.recording_file.close()
+                except Exception:
+                    pass
+            self.recording_file = None
+            self.recording_writer = None
+            return {"filename": fname, "rows": rows}
+
     def push_ecg_sample(self, raw_val: float, filt_val: float, leads_off: bool, source: str) -> None:
         now = time.time()
         with self.lock:
@@ -271,14 +321,14 @@ class DigitalTwinState:
             self.hw_leads_off = leads_off
             self.hw_source_label = source
             self.hw_sample_count += 1
+            self.hw_analytics.push_sample(now, raw_val, filt_val, leads_off)
             if leads_off:
-                self.bpm_estimator.reset()
                 self.hw_ecg_raw_queue.append(0.0)
                 self.hw_ecg_filt_queue.append(0.0)
             else:
                 self.hw_ecg_raw_queue.append(raw_val)
                 self.hw_ecg_filt_queue.append(filt_val)
-                self.bpm_estimator.push(now, filt_val)
+            self._write_csv_row(source, leads_off, raw_val, filt_val, self.hw_analytics.get_metrics())
 
     def ingest_http_packet(self, payload: Dict[str, Any]) -> None:
         pt = payload.get("patient", {})
@@ -416,7 +466,7 @@ try {{
             self.serial_error = None
             self.hw_ecg_raw_queue.clear()
             self.hw_ecg_filt_queue.clear()
-            self.bpm_estimator.reset()
+            self.hw_analytics.reset()
             self.serial_stop_event.clear()
 
         t = threading.Thread(
@@ -460,24 +510,36 @@ try {{
                     filt_burst = [0.0 if self.hw_leads_off else 2048.0]
                     raw_burst = filt_burst[:]
                 hw_leads_off = self.hw_leads_off
-                hw_bpm = self.bpm_estimator.bpm
+                hw_metrics = self.hw_analytics.get_metrics()
                 hw_source = self.hw_source_label
             else:
                 hw_leads_off = self.demo_lead_off
                 raw_burst = []
                 filt_burst = []
-                demo_hr = 74.0
+                # Slight natural breathing HRV modulation around 74 bpm
+                demo_hr = 74.0 + 2.5 * math.sin(2.0 * math.pi * 0.2 * elapsed)
                 phase_step = (demo_hr / 60.0) * 0.005
-                for i in range(n_samples):
+                for _ in range(n_samples):
                     self.ecg_phase = (self.ecg_phase + phase_step) % 1.0
+                    self.demo_sample_clock += 0.005
                     if hw_leads_off:
-                        raw_burst.append(0.0)
-                        filt_burst.append(0.0)
+                        r_val, f_val = 0.0, 0.0
+                    elif self.demo_artifact:
+                        # Simulate bare fingertip / motion artifact swings hitting rails
+                        r_val = random.choice([10.0, 4085.0, random.uniform(200.0, 3900.0)])
+                        f_val = max(0.0, min(4095.0, r_val + random.uniform(-450.0, 450.0)))
                     else:
-                        r_val, f_val = generate_ecg_pair(self.ecg_phase, elapsed + i * 0.005)
-                        raw_burst.append(r_val)
-                        filt_burst.append(f_val)
-                hw_bpm = None if hw_leads_off else round(74.0 + random.uniform(-0.8, 0.8), 1)
+                        r_val, f_val = generate_ecg_pair(self.ecg_phase, self.demo_sample_clock)
+
+                    raw_burst.append(round(r_val, 1))
+                    filt_burst.append(round(f_val, 1))
+                    self.demo_analytics.push_sample(self.demo_sample_clock, r_val, f_val, hw_leads_off)
+
+                hw_metrics = self.demo_analytics.get_metrics()
+                if self.recording_active and filt_burst:
+                    self._write_csv_row(
+                        "DEMO_ECG_PREVIEW", hw_leads_off, raw_burst[-1], filt_burst[-1], hw_metrics
+                    )
                 hw_source = "DEMO_ECG_PREVIEW"
 
             ecg_adc_latest = filt_burst[-1]
@@ -544,7 +606,16 @@ try {{
                     "serial_error": self.serial_error,
                     "leads_off": hw_leads_off,
                     "demo_lead_off": self.demo_lead_off,
-                    "bpm": hw_bpm,
+                    "demo_artifact": self.demo_artifact,
+                    "bpm": hw_metrics["bpm"],
+                    "mean_rr_ms": hw_metrics["mean_rr_ms"],
+                    "sdnn_ms": hw_metrics["sdnn_ms"],
+                    "rmssd_ms": hw_metrics["rmssd_ms"],
+                    "sqi_pct": hw_metrics["sqi_pct"],
+                    "sqi_label": hw_metrics["sqi_label"],
+                    "notch_attenuation_db": hw_metrics["notch_attenuation_db"],
+                    "removed_noise_rms": hw_metrics["removed_noise_rms"],
+                    "recent_rr_ms": hw_metrics["recent_rr_ms"],
                     "adc_raw": round(ecg_raw_latest, 1),
                     "adc_filtered": round(ecg_adc_latest, 1),
                     "raw_burst": raw_burst,
@@ -552,6 +623,9 @@ try {{
                     "raw_spread": raw_spread,
                     "filt_spread": filt_spread,
                     "samples_received": self.hw_sample_count,
+                    "recording_active": self.recording_active,
+                    "recording_filename": self.recording_filename,
+                    "recording_rows": self.recording_rows,
                 },
                 "simulator": {
                     "active_scenario": self.scenario,
@@ -622,6 +696,32 @@ def api_demo_leadoff():
     data = request.get_json(silent=True) or {}
     twin_state.set_demo_lead_off(bool(data.get("leads_off", False)))
     return jsonify({"ok": True, "state": twin_state.snapshot()})
+
+
+@app.route("/api/hardware/demo_artifact", methods=["POST"])
+def api_demo_artifact():
+    data = request.get_json(silent=True) or {}
+    twin_state.set_demo_artifact(bool(data.get("artifact", False)))
+    return jsonify({"ok": True, "state": twin_state.snapshot()})
+
+
+@app.route("/api/ecg/record/start", methods=["POST"])
+def api_record_start():
+    info = twin_state.start_recording()
+    return jsonify({"ok": True, **info})
+
+
+@app.route("/api/ecg/record/stop", methods=["POST"])
+def api_record_stop():
+    info = twin_state.stop_recording()
+    return jsonify({"ok": True, **info})
+
+
+@app.route("/api/ecg/record/download/<filename>", methods=["GET"])
+def api_record_download(filename: str):
+    if not re.fullmatch(r"ecg_session_\d{8}_\d{6}\.csv", filename):
+        return jsonify({"ok": False, "error": "Invalid filename"}), 400
+    return send_from_directory(twin_state.recordings_dir, filename, as_attachment=True)
 
 
 @app.route("/api/scenario", methods=["POST"])
