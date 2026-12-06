@@ -23,6 +23,7 @@ fix_bullets.py
 
 # Diagrams & Raw Assets
 *.html
+!dashboard/templates/*.html
 *.mmd
 *.svg
 mermaid_*.txt
