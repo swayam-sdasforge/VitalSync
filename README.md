@@ -80,6 +80,9 @@ Cloud-based medical digital twins introduce WAN round-trip latency and expose se
 
 ```text
 VitalSync/
+├── dashboard/
+│   ├── app.py                        # Flask Digital Twin server & telemetry API
+│   └── templates/index.html          # HTML5 Canvas ICU oscilloscopes & fault-injection UI
 ├── docs/
 │   └── system_architecture.png       # System architecture diagram
 ├── firmware/
@@ -114,32 +117,39 @@ Configured in [`firmware/esp32_sensor_node.ino`](firmware/esp32_sensor_node.ino)
 
 ## Quickstart & Local Verification
 
-### 1. Run the Feature Engineering Pipeline
+### 1. Launch the ICU Digital Twin Dashboard
+Starts the interactive web dashboard (`http://127.0.0.1:5000`) connected directly to `ICUTelemetryPipeline` and `RootCauseDisambiguationEngine`:
+```bash
+python dashboard/app.py
+```
+*Includes real-time ECG and Airway Pressure HTML5 Canvas oscilloscopes, 4 clinical/mechanical fault-injection scenarios, live 18-feature readout, and `/api/ingest` support for ESP32 telemetry.*
+
+### 2. Run the Feature Engineering Pipeline
 Computes 18 features per cycle (MAP, Pulse Pressure, Shock Index, Modified Shock Index, ROX Index, compliance proxy, rolling means, rolling standard deviations, and temporal rates of change) using pure Python:
 ```bash
 python data_pipeline/feature_engineering.py
 ```
 
-### 2. Run the Root-Cause Disambiguation Engine
+### 3. Run the Root-Cause Disambiguation Engine
 Simulates all 4 clinical/mechanical states and verifies responder routing:
 ```bash
 python models/root_cause_engine.py
 ```
 
-### 3. Validate the Telemetry JSON Schema
+### 4. Validate the Telemetry JSON Schema
 Generates sample edge packets and verifies structural keys expected by the gateway:
 ```bash
 python gateway/test_mqtt_stream.py
 ```
 
-### 4. Start the Edge Gateway Stack (Docker)
+### 5. Start the Edge Gateway Stack (Docker)
 Starts the local Mosquitto MQTT broker (`1883` / `9001`) and InfluxDB v2 (`8086`):
 ```bash
 cd gateway
 docker compose up -d
 ```
 
-### 5. Bench-Test ECG Acquisition (Arduino IDE)
+### 6. Bench-Test ECG Acquisition (Arduino IDE)
 1. Open [`firmware/ecg_bench_test.ino`](firmware/ecg_bench_test.ino) in Arduino IDE (tested with ESP32-S2 native USB).
 2. Power the AD8232 from `3V3` and connect `OUTPUT -> GPIO 4`, `LO+ -> GPIO 8`, `LO- -> GPIO 9`.
 3. Open **Tools → Serial Plotter** at `115200` baud to compare `Raw_ECG` and `Filtered_ECG`.
@@ -153,8 +163,9 @@ docker compose up -d
 - Pure-Python 18-feature rolling telemetry extractor (`ICUTelemetryPipeline`).
 - Docker Compose configuration for local Mosquitto MQTT + InfluxDB v2 ingestion and JSON payload schema validation.
 - 4-state `RootCauseDisambiguationEngine` decision arbitrator.
+- Interactive Flask + HTML5 Canvas ICU Digital Twin dashboard (`dashboard/app.py`) for real-time waveform visualization and fault-injection demos.
 
 **Planned Next Steps:**
 - Replace simulated I2C sensor stubs in `esp32_sensor_node.ino` with live `MAX30100`, `BMP280`, and `INA219` driver reads.
 - Train BiLSTM (ventilator dynamics) and XGBoost (clinical deterioration) models and export to ONNX for edge inference.
-- Build the live gateway inference worker and ICU Digital Twin web dashboard consuming WebSocket/InfluxDB streams.
+- Connect the live MQTT/InfluxDB gateway consumer and ONNX inference worker directly to the dashboard stream.
