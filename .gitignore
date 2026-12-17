@@ -31,7 +31,7 @@ fix_bullets.py
 *.svg
 mermaid_*.txt
 *.png
-!docs/system_architecture.png
+!docs/*.png
 *.jpg
 *.jpeg
 

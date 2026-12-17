@@ -76,6 +76,20 @@ Cloud-based medical digital twins introduce WAN round-trip latency and expose se
 
 ---
 
+## Live Dashboard Preview
+
+### Tab 1 — Live ECG Hardware (`ESP32-S2 + AD8232`)
+Streams 200 Hz `Raw_ECG` vs. 50 Hz notch-filtered ECG over USB Serial (`COM` port) or preview mode, extracting live `BPM`, `SQI` artifact gating, `HRV (SDNN / RMSSD)`, `50 Hz` attenuation (`dB`), and CSV session recordings:
+
+![VitalSync Live ECG Hardware Dashboard](docs/dashboard_ecg_hardware.png)
+
+### Tab 2 — Dual-AI Disambiguation Simulator (`[SIMULATED]`)
+Demonstrates `ICUTelemetryPipeline` (18 features) and `RootCauseDisambiguationEngine` across fault-injection scenarios—such as an `AMBER_EQUIPMENT_FAULT` where airway pressure diverges from baseline while patient vitals remain stable, dispatching a silent maintenance ticket without triggering a bedside siren:
+
+![VitalSync Dual-AI Disambiguation Simulator](docs/dashboard_disambiguation_sim.png)
+
+---
+
 ## Repository Structure
 
 ```text
@@ -84,6 +98,8 @@ VitalSync/
 │   ├── app.py                        # Flask Digital Twin server & telemetry API
 │   └── templates/index.html          # HTML5 Canvas ICU oscilloscopes & fault-injection UI
 ├── docs/
+│   ├── dashboard_ecg_hardware.png    # Tab 1: Live ECG Hardware & Data Science Biomarkers UI
+│   ├── dashboard_disambiguation_sim.png # Tab 2: Dual-AI Root-Cause Disambiguation Simulator UI
 │   └── system_architecture.png       # System architecture diagram
 ├── firmware/
 │   ├── ecg_bench_test.ino            # Standalone 200 Hz AD8232 + 50 Hz notch sketch (Arduino IDE)
